@@ -161,20 +161,41 @@ const clock = m => kst(RISE + m * 60000);
 // ---------- 걷기 ----------
 let land, W, rooms = {}, bob = 0, stepAt = 0, walk = 0, base = 0; const pl = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0 }, keys = new Set(), joy = { x: 0, y: 0 };
 const CAFE = { x: 180, z: -12 }, START = { beach: [203, 3, FACE + .03, .03], cafe: [.35, -.75, 0, -.01], home: [0, .5, 0, -.05], bar: [-1.1, 2.1, -.2, .1] };
-function go(k) { facing = false; place = k; store('scene', k); const s = START[k]; Object.assign(pl, { x: s[0], z: s[1], yaw: s[2] - (innerWidth < innerHeight ? .13 : 0), pitch: s[3], vx: 0, vz: 0, y: null }); lamps.forEach(l => l.on && l.end()); crawl.forEach(c => showing.delete(c.id)); crawl = []; lampWait = .6; act.v = act.to = 0; act.t = 7; document.body.classList.toggle('compact', k === 'home' || k === 'bar'); envM = 1e9; tone() }
+function go(k) { facing = false; fly = null; edgeT = 0; place = k; store('scene', k); const s = START[k]; Object.assign(pl, { x: s[0], z: s[1], yaw: s[2] - (innerWidth < innerHeight ? .13 : 0), pitch: s[3], vx: 0, vz: 0, y: null }); lamps.forEach(l => l.on && l.end()); crawl.forEach(c => showing.delete(c.id)); crawl = []; lampWait = .6; act.v = act.to = 0; act.t = 7; document.body.classList.toggle('compact', k === 'home' || k === 'bar'); envM = 1e9; tone() }
 const inside = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, b] = P[i], [u, v] = P[j]; if ((b > z) !== (v > z) && x < (u - a) * (z - b) / (v - b) + a) c = !c } return c };
+// 걸을 수 있는 마을 범위: 정동진역에서 해변, 모래시계를 지나 썬크루즈까지 이은 길에서 REACH 미터 안
+const ROUTE = [[-240, -360], [-110, -230], [60, -110], [200, 20], [290, 180], [480, 380], [700, 530], [830, 620]], REACH = 170;
+const roam = (x, z) => { let m = 1e9; for (let i = 1; i < ROUTE.length; i++) { const [a, b] = ROUTE[i - 1], [c, d] = ROUTE[i], u = c - a, v = d - b, t = clamp(((x - a) * u + (z - b) * v) / (u * u + v * v), 0, 1); m = Math.min(m, Math.hypot(x - a - u * t, z - b - v * t)) } return m };
+let edgeT = 0; const edge = $('edge'), say = (s, sec) => { if (edge.textContent !== s) edge.textContent = s; edgeT = sec; $('hint').hidden = true };
+// 기차에 부딪히면 포물선을 그리며 해수욕장으로 날아간다
+let fly = null;
+function hitTrain() {
+  if (place !== 'beach' || fly) return;
+  for (const c of W.train.cars) {
+    if (!c.visible) continue; const dx = pl.x - c.position.x, dz = pl.z - c.position.z, a = -c.rotation.y, u = Math.cos(a), v = Math.sin(a);
+    if (Math.abs(dx * u + dz * v) > W.train.L / 2 + .4 || Math.abs(dz * u - dx * v) > 1.95) continue;
+    const [x, z, yaw, pitch] = START.beach, d = Math.hypot(x - pl.x, z - pl.z); facing = false; joy.x = joy.y = 0; pl.vx = pl.vz = 0;
+    fly = { t: 0, T: still ? .01 : clamp(2.2 + d / 260, 2.4, 4.4), a: [pl.x, land.ht(pl.x, pl.z), pl.z, pl.yaw, pl.pitch], b: [x, land.ht(x, z), z, pl.yaw + wrap(yaw - pl.yaw) + (Math.random() < .5 ? -1 : 1) * 6.28318, pitch], h: 16 + d * .09 }; bang(); say('기차에 부딪혔습니다! 정동진 해수욕장으로 날아갑니다.', fly.T); return;
+  }
+}
+function flying(dt) {
+  if (!fly) return; fly.t += dt; const k = Math.min(1, fly.t / fly.T), e = k * k * (3 - 2 * k), L = i => fly.a[i] + (fly.b[i] - fly.a[i]) * k;
+  pl.x = L(0); pl.z = L(2); pl.y = null; pl.yaw = fly.a[3] + (fly.b[3] - fly.a[3]) * e; pl.pitch = fly.a[4] + (fly.b[4] - fly.a[4]) * e - .55 * Math.sin(k * 3.14159); fly.y = Math.max(L(1) + 4 * fly.h * k * (1 - k), land.ht(pl.x, pl.z) + (k < .04 || k > .96 ? 0 : 1)); lag.y = .3 * Math.sin(fly.t * 9) * (1 - k); lag.x = .3 * Math.sin(fly.t * 7) * (1 - k); lampWait = Math.max(lampWait, .5);
+  if (k === 1) { fly = null; pl.yaw = wrap(pl.yaw); lag.y = -.4; step(true); say('정동진 해수욕장에 도착했습니다. 철길에서는 기차를 조심하세요.', 4) }
+}
 function free(x, z) {
-  if (place === 'beach') { if (land.sd(x, z) < -4 || land.ht(x, z) < -.45) return false; if (Math.hypot(x - CAFE.x, z - CAFE.z) < 7) { const c = Math.cos(FACE), s = Math.sin(FACE), dx = x - CAFE.x, dz = z - CAFE.z; if (Math.abs(dx * c - dz * s) < 5.4 && Math.abs(dx * s + dz * c) < 3.9) return false } if (Math.abs(land.ht(x, z) - land.ht(pl.x, pl.z)) > 1.1 * Math.hypot(x - pl.x, z - pl.z) + .05) return false; return x > -1080 && x < 1280 && z > -1130 && z < 1430 && !W.near.some(P => inside(P, x, z)) }
+  if (place === 'beach') { if (land.sd(x, z) < -4 || land.ht(x, z) < -.45) return false; if (Math.hypot(x - CAFE.x, z - CAFE.z) < 7) { const c = Math.cos(FACE), s = Math.sin(FACE), dx = x - CAFE.x, dz = z - CAFE.z; if (Math.abs(dx * c - dz * s) < 5.4 && Math.abs(dx * s + dz * c) < 3.9) return false } if (Math.abs(land.ht(x, z) - land.ht(pl.x, pl.z)) > 1.1 * Math.hypot(x - pl.x, z - pl.z) + .05) return false; if (roam(x, z) > REACH) { if (!fly) say('마을은 여기까지입니다. 바다 쪽으로 돌아가 주세요.', 2.5); return false } return !W.near.some(P => inside(P, x, z)) }
   const r = rooms[place]; return Math.abs(x) < r.W / 2 - .35 && Math.abs(z) < r.D / 2 - .35 && !(r.blocks || []).some(([a, b, c, d]) => x > a - .2 && x < b + .2 && z > c - .2 && z < d + .2);
 }
 function move(t, dt) {
   let ix = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + joy.x, iz = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + joy.y;
-  const l = Math.hypot(ix, iz); if (l > 1) { ix /= l; iz /= l } const out = place === 'beach', run = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(joy.x, joy.y) > .97, sp = out ? (run ? 7.5 : 2.7) : 1.5, c = Math.cos(pl.yaw), s = Math.sin(pl.yaw), k = Math.min(1, dt * 9);
+  if (fly) ix = iz = 0; const l = Math.hypot(ix, iz); if (l > 1) { ix /= l; iz /= l } const out = place === 'beach', run = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(joy.x, joy.y) > .97, sp = out ? (run ? 7.5 : 2.7) : 1.5, c = Math.cos(pl.yaw), s = Math.sin(pl.yaw), k = Math.min(1, dt * 9);
   pl.vx += ((ix * c + iz * s) * sp - pl.vx) * k; pl.vz += ((-ix * s + iz * c) * sp - pl.vz) * k; const nx = pl.x + pl.vx * dt, nz = pl.z + pl.vz * dt; if (free(nx, pl.z)) pl.x = nx; else pl.vx = 0; if (free(pl.x, nz)) pl.z = nz; else pl.vz = 0;
   const v = Math.hypot(pl.vx, pl.vz); walk += (clamp(v / 2.4, 0, 1.3) - walk) * Math.min(1, dt * 6); bob += v * dt * (v > 4 ? 3.3 : 4.4); if (v > .4 && Math.floor(bob / Math.PI / 2) !== stepAt) { stepAt = Math.floor(bob / Math.PI / 2); step(out) }
   let px = pl.x, pz = pl.z, gy = 0; if (out) gy = land.ht(px, pz); else if (place === 'cafe') { gy = W.cafeY; const a = Math.cos(FACE), b = Math.sin(FACE); [px, pz] = [CAFE.x + pl.x * a + pl.z * b, CAFE.z - pl.x * b + pl.z * a] }
   pl.y = pl.y === null ? gy : pl.y + (gy - pl.y) * Math.min(1, dt * 12); const m = still ? 0 : 1, br = m * (Math.sin(t * 1.05) * .006 + Math.sin(t * .37) * .005), eye = place === 'home' ? 1.42 : 1.62;
   cam.position.set(px + Math.cos(bob * .5) * .012 * walk * c, pl.y + eye + br - Math.abs(Math.sin(bob * .5)) * .035 * walk, pz - Math.cos(bob * .5) * .012 * walk * s);
+  if (fly) cam.position.y = fly.y + eye;
   cam.rotation.set(pl.pitch + m * (Math.sin(t * .43) * .0022 + Math.sin(t * .91) * .001) + tilt, pl.yaw + (place === 'cafe' ? FACE : 0) + m * Math.sin(t * .31) * .0026, m * Math.sin(t * .27) * .0016 + Math.cos(bob * .5) * .0022 * walk, 'YXZ');
 }
 let tilt = 0;
@@ -182,7 +203,7 @@ let tilt = 0;
 const way = $('way'), wayArrow = way.querySelector('svg'), wayText = way.querySelector('span'); let wayA = 0;
 const wayTo = () => place === 'beach' ? FACE : place === 'cafe' ? 0 : Math.atan2(pl.x, pl.z + rooms[place].D / 2);
 let facing = false; // 버튼을 누르면 그쪽이 가운데 올 때까지 부드럽게 돌아본다. 도중에 화면을 끌면 멈춘다
-const face = () => { if (ready) facing = true }; $('face').onclick = face; wayArrow.onclick = face;
+const face = () => { if (ready && !fly) facing = true }; $('face').onclick = face; wayArrow.onclick = face;
 function turnToSun(dt) {
   if (!facing) return; const r = wrap(wayTo() - pl.yaw), p = START[place][3] - pl.pitch, k = still ? 1 : 1 - Math.exp(-dt * 5);
   pl.yaw += r * k; pl.pitch += p * k; lag.x = clamp(lag.x - r * k * .5, -.3, .3); if (Math.abs(r) < .002 && Math.abs(p) < .002) facing = false;
@@ -192,7 +213,7 @@ function pointWay(dt) {
   wayA += (.22 + .5 * off - wayA) * Math.min(1, dt * 5); way.style.opacity = wayA.toFixed(3); wayArrow.style.transform = `perspective(160px) rotateX(48deg) rotateZ(${(-r * 57.2958).toFixed(1)}deg)`;
   const s = room ? '해돋이 TV' : '해 뜨는 쪽'; if (wayText.textContent !== s) wayText.textContent = s; wayText.style.opacity = off.toFixed(2);
 }
-const look = (dx, dy) => { facing = false; const k = 2.1 / cv.clientHeight; pl.yaw += dx * k; pl.pitch = clamp(pl.pitch + dy * k, -1.2, 1.2); lag.x = clamp(lag.x - dx * k * 1.5, -.6, .6); lag.y = clamp(lag.y + dy * k * 1.5, -.5, .5) };
+const look = (dx, dy) => { if (fly) return; facing = false; const k = 2.1 / cv.clientHeight; pl.yaw += dx * k; pl.pitch = clamp(pl.pitch + dy * k, -1.2, 1.2); lag.x = clamp(lag.x - dx * k * 1.5, -.6, .6); lag.y = clamp(lag.y + dy * k * 1.5, -.5, .5) };
 addEventListener('keydown', e => { if (/INPUT/.test(e.target.tagName) && e.target.type === 'text' || document.querySelector('dialog[open]')) return; if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { if (e.target.type === 'range' && e.code.startsWith('Arrow')) return; keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); hint(false) } });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear()); $('wish').addEventListener('focus', () => keys.clear());
 const drag = new Map(), J = $('joy'), K = $('knob');
@@ -206,6 +227,11 @@ const hint = v => { $('hint').hidden = !v };
 // ---------- 소리 ----------
 let ac, lpf, vol, nbuf;
 function tone() { if (!ac) return; const o = place === 'beach', t = ac.currentTime; lpf.frequency.setTargetAtTime(o ? 950 : place === 'cafe' ? 330 : 420, t, .4); vol.gain.setTargetAtTime(o ? 1 : place === 'cafe' ? .5 : .3, t, .4) }
+function bang() { // 경적과 쿵 소리
+  if (!ac || ac.state !== 'running') return; const t = ac.currentTime, g = ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.12, t + .03); g.gain.setValueAtTime(.12, t + .55); g.gain.exponentialRampToValueAtTime(.001, t + 1.1); g.connect(ac.destination);
+  for (const f of [311, 370, 466]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const q = ac.createBiquadFilter(); q.frequency.value = 1400; const v = ac.createGain(); v.gain.value = .33; o.connect(q).connect(v).connect(g); o.start(t); o.stop(t + 1.2) }
+  const o = ac.createOscillator(), v = ac.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(38, t + .25); v.gain.setValueAtTime(.5, t); v.gain.exponentialRampToValueAtTime(.001, t + .4); o.connect(v).connect(ac.destination); o.start(t); o.stop(t + .45);
+}
 function step(out) { if (!ac || ac.state !== 'running') return; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime; s.buffer = nbuf; f.type = 'bandpass'; f.frequency.value = (out ? 900 : 260) * (.8 + Math.random() * .4); f.Q.value = .8; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(out ? .06 : .09, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + (out ? .2 : .09)); s.connect(f).connect(g).connect(ac.destination); s.start(t, Math.random() * 3, .25) }
 $('sound').onclick = async () => {
   if (!ac) { ac = new AudioContext(); const n = ac.sampleRate * 7; nbuf = ac.createBuffer(1, n, ac.sampleRate); const d = nbuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; lpf = ac.createBiquadFilter(); lpf.type = 'lowpass'; vol = ac.createGain(); lpf.connect(vol).connect(ac.destination);
@@ -240,7 +266,7 @@ function frame(ms) {
   const dt = Math.min(.08, (ms - last) / 1000 || .016); last = ms; T += dt;
   if (mode === 'play') { sim += dt * 70 / 60; if (sim >= 30) { sim = 30; setMode('scrub') } }
   const m = mode === 'live' ? (now() - RISE) / 60000 : sim; $('scrub').value = clamp(m, -40, 30); words(m); setTime(RISE + m * 60000, T); light(m);
-  turnToSun(dt); move(T, dt); pointWay(dt); for (const f of W.tick) f(T, dt); moveSway(T); findSun(); lamps.forEach(l => l.step(T, dt)); const inn = place === 'home' || place === 'bar';
+  hitTrain(); flying(dt); turnToSun(dt); move(T, dt); edgeT -= dt; if (edge.hidden === edgeT > 0) edge.hidden = edgeT <= 0; pointWay(dt); for (const f of W.tick) f(T, dt); moveSway(T); findSun(); lamps.forEach(l => l.step(T, dt)); const inn = place === 'home' || place === 'bar';
   if (!inn) launch(dt); W.cafe.L.forEach((l, i) => l.intensity = (place === 'cafe' ? 1.5 : 1.1) + U.uNight.value * 3.2);
   let sc = world; if (inn) { const r = rooms[place]; sc = r.s; r.tv.glow(T); r.clock?.(459 + m); r.neon?.(T); if (!low || tvN++ % 2 === 0) broadcast(T, low ? dt * 2 : dt, m) } else follow(cam.position);
   renderer.clear(); renderer.render(sc, cam); moveHand(T, dt, walk); renderer.clearDepth(); renderer.render(handScene, handCam);
@@ -255,6 +281,6 @@ async function boot() {
   rooms.home = makeHome(rt, tTex); rooms.bar = makeBar(rt, tTex, glb.sit); W.bake(renderer);
   { const s = new THREE.Scene(); s.background = new THREE.Color('#2a211c'); const a = (c, x, y, z, w, h) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, side: 2 })); p.position.set(x, y, z); p.lookAt(0, 0, 0); s.add(p) }; a(new THREE.Color(4, 2.6, 1.5), 2, 3, 1, 1.6, 1.6); a(new THREE.Color(1.4, 1, .9), 0, 1, -4, 3, 1.6); a(new THREE.Color(.6, .5, .5), -4, 0, 2, 3, 3); roomEnv = pm.fromScene(s, .04); for (const k of ['home', 'bar']) { rooms[k].s.environment = roomEnv.texture; rooms[k].s.environmentIntensity = .35 } }
   for (const [k, c] of Object.entries(HAND)) { const g = new THREE.Group(), o = glb[c.k]; o.scale.setScalar(c.s); g.add(o); o.traverse(q => { if (q.isMesh) { q.material.metalness = Math.min(q.material.metalness, 1); q.material.envMapIntensity = .8; q.frustumCulled = false } }); if (c.steam) { const p = new THREE.Mesh(new THREE.PlaneGeometry(.13, .2), steamMat); p.position.set(...c.steam); p.position.y += .08; g.add(p) } handScene.add(g); hands[k] = { g, c } }
-  size(); go(place); ready = true; $('load').hidden = true; if (new URLSearchParams(location.search).has('debug')) window.dbg = { sunAt, RISE, lamps, U, pl, cam, go, set: v => { sim = v; setMode('scrub') }, renderer, W, land, HAND, act, world, hands, shot: i => { shot = i; shotT = 5 } }; requestAnimationFrame(frame); hint(true); setTimeout(() => hint(false), 9000);
+  size(); go(place); ready = true; $('load').hidden = true; if (new URLSearchParams(location.search).has('debug')) window.dbg = { free, roam, sunAt, RISE, lamps, U, pl, cam, go, set: v => { sim = v; setMode('scrub') }, renderer, W, land, HAND, act, world, hands, shot: i => { shot = i; shotT = 5 } }; requestAnimationFrame(frame); hint(true); setTimeout(() => hint(false), 9000);
 }
 connect(); boot().catch(e => { console.error(e); put('load', '3D 화면을 불러오지 못했습니다. 새로고침해 주세요.') });

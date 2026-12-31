@@ -225,7 +225,7 @@ function railway(L, group) {
 const signTex = (text, bg, fg) => canvasTex(512, 128, (c, w, h) => { c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = fg; c.font = '700 76px "Gowun Dodum",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, h / 2 + 4) });
 
 function train() { // 실제 전동차처럼 앞이 뾰족한 6량 열차
-  const cars = [], body = both(mat('#f1f3f4', .32)), navy = mat('#1d3f73', .4), glass = mat('#0a1218', .1, { emissive: '#ffd9a0', emissiveIntensity: 0 }), L = 23;
+  const cars = [], body = both(mat('#f1f3f4', .32)), dark = both(mat('#2a2d33', .8)), lampM = mat('#fff6dc', .3, { emissive: '#ffe9b0', emissiveIntensity: 2.2 }), navy = mat('#1d3f73', .4), glass = mat('#0a1218', .1, { emissive: '#ffd9a0', emissiveIntensity: 0 }), L = 23;
   for (let i = 0; i < 6; i++) {
     const g = new THREE.Group(), end = i === 0 || i === 5, n = 18, P = [], ix = [], sec = 14;
     for (let k = 0; k <= n; k++) {
@@ -235,6 +235,12 @@ function train() { // 실제 전동차처럼 앞이 뾰족한 6량 열차
     for (let k = 0; k < n; k++) for (let j = 0; j < sec; j++) { const a = k * (sec + 1) + j, b = a + sec + 1; ix.push(a, a + 1, b, a + 1, b + 1, b) }
     const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); b.setIndex(ix); b.computeVertexNormals();
     const shell = new THREE.Mesh(b, body); shell.castShadow = true; g.add(shell);
+    for (const k of [0, n]) { // 앞뒤 끝을 막는다
+      const Q = [], o = k * (sec + 1) * 3; for (let j = 0; j < sec; j++) { const a = o + j * 3; Q.push(P[a], P[a + 1], P[a + 2], P[a + 3], P[a + 4], P[a + 5], P[o], .55, 0) }
+      const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(Q, 3)); f.computeVertexNormals(); g.add(new THREE.Mesh(f, end && k ? body : dark));
+    }
+    if (end) for (const z of [-.52, .52]) g.add(box(.12, .16, .34, lampM, L / 2 + .02, 1.02, z)); // 전조등
+    if (end) g.add(box(.08, .5, 1.1, glass, L / 2 + .01, 1.42, 0));
     const wl = end ? 16 : 20, off = end ? -2.6 : 0;
     for (const z of [-1.55, 1.55]) { g.add(box(wl, .8, .05, glass, off, 2.6, z), box(end ? 17 : L, .34, .05, navy, end ? -2.8 : 0, 1.35, z)) }
     if (end) { const f = box(1.7, .06, 1.5, glass, 9.35, 2.75, 0); f.rotation.z = -.72; g.add(f) }
@@ -354,7 +360,7 @@ export function buildWorld(L, glb, low) {
     T.glass.emissiveIntensity = .15 + U.uNight.value * 1.1;
     T.cars.forEach((c, i) => { const m = st.s - st.dir * (i + .5) * T.L, a = m + st.dir * 8, b = m - st.dir * 8; c.visible = Math.min(a, b) > 1 && Math.max(a, b) < st.end - 1; if (!c.visible) return; const A = on(a), B = on(b); c.position.copy(A).add(B).multiplyScalar(.5); c.rotation.set(0, -Math.atan2(A.z - B.z, A.x - B.x), Math.atan2(A.y - B.y, 16)) });
   });
-  return { root, tick, solids, bake, station: st };
+  return { root, tick, solids, bake, station: st, train: T };
 }
 export const FACE = -THREE.MathUtils.degToRad(119); // 해 쪽을 보는 각도
 
