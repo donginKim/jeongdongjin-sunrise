@@ -9,3 +9,7 @@ document.querySelector('h1').onclick = () => { if (small.matches) menu(!foot.cla
 for (const id of ['live', 'play', 'bg', 'open', 'full']) at(id).addEventListener('click', () => menu(false));
 at('sky').addEventListener('pointerdown', () => menu(false)); addEventListener('keydown', e => { if (e.key === 'Escape') menu(false) });
 const words = () => { at('wish').placeholder = small.matches ? '새해 소망 (모두에게 공개)' : '새해 소망이나 인사말'; menu(false) }; small.addEventListener('change', words); words();
+
+// 문의 주소. 자동 수집을 줄이려고 화면에서 조합한다
+const mail = ['steve99890', 'gmail.com'].join(String.fromCharCode(64));
+for (const a of document.querySelectorAll('.mail')) { a.href = 'mailto:' + mail; a.textContent = mail }
