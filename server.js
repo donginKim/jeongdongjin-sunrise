@@ -1,0 +1,135 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID, timingSafeEqual, createHash } from 'node:crypto';
+
+const env = process.env;
+const PORT = Number(env.PORT ?? 3000);
+const ADMIN = env.ADMIN_TOKEN || '';
+const HOPS = Number(env.TRUST_PROXY || 0); // 앞단 프록시 수. 0이면 X-Forwarded-For를 무시한다
+const PER_MIN = Number(env.POSTS_PER_MINUTE || 10);
+const MAX_CLIENTS = Number(env.MAX_CLIENTS || 5000);
+const FILE = env.DATA_FILE || path.join(import.meta.dirname, 'data', 'wishes.jsonl');
+const ORIGIN = env.ALLOW_ORIGIN || ''; // 화면을 다른 주소에 둘 때 그 주소
+const KEEP = 500, SHOW = 100;
+const BLOCK = ['시발', '씨발', '병신', '개새끼', '좆', '지랄', '섹스', '카지노', '토토', 'fuck'];
+
+fs.mkdirSync(path.dirname(FILE), { recursive: true });
+let wishes = [];
+if (fs.existsSync(FILE)) {
+  for (const line of fs.readFileSync(FILE, 'utf8').split('\n')) {
+    try {
+      const r = JSON.parse(line);
+      if (r.del) wishes = wishes.filter(w => w.id !== r.del);
+      else if (r.id) wishes.push(r);
+    } catch {} // 빈 줄이나 쓰다 만 마지막 줄
+  }
+  wishes = wishes.slice(-KEEP);
+}
+const store = r => fs.appendFile(FILE, JSON.stringify(r) + '\n', e => e && console.error('저장 실패', e.message));
+
+const files = {};
+for (const [url, name, type] of [
+  ['/', 'index.html', 'text/html'], ['/app.js', 'app.js', 'text/javascript'],
+  ['/admin', 'admin.html', 'text/html'], ['/admin.js', 'admin.js', 'text/javascript']
+]) files[url] = { type: type + '; charset=utf-8', body: fs.readFileSync(path.join(import.meta.dirname, 'public', name)) };
+
+const clients = new Set();
+let pending = [], sentCount = -1;
+function send(res, event, data) {
+  if (res.writableLength > 262144) return res.destroy(); // 너무 느린 연결은 끊고 재접속하게 둔다
+  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+const all = (event, data) => { for (const c of clients) send(c, event, data) };
+// 접속이 몰려도 견디도록 새 소망은 1초마다 묶어서 보낸다
+setInterval(() => {
+  if (pending.length) { all('wishes', pending.slice(-50)); pending = [] }
+  if (clients.size !== sentCount) all('count', sentCount = clients.size);
+}, 1000).unref();
+setInterval(() => { for (const c of clients) c.write(': ping\n\n') }, 25000).unref();
+
+const hits = new Map();
+setInterval(() => hits.clear(), 60000).unref();
+function ip(req) {
+  const list = (req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+  return (HOPS > 0 && list.at(-HOPS)) || req.socket.remoteAddress;
+}
+const clean = v => typeof v === 'string'
+  ? v.normalize('NFC').replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]/gu, ' ').replace(/\s+/g, ' ').trim() : '';
+const size = s => [...s].length;
+function problem(name, text) {
+  if (!text) return '소망을 적어 주세요';
+  if (size(text) > 40) return '소망은 40자까지 적을 수 있습니다';
+  if (size(name) > 12) return '이름은 12자까지 적을 수 있습니다';
+  const s = (name + ' ' + text).toLowerCase();
+  if (/https?:|www\.|\.(com|net|kr|io|me)\b/.test(s)) return '링크는 넣을 수 없습니다';
+  if (/\d{2,3}[-. ]?\d{3,4}[-. ]?\d{4}/.test(s)) return '전화번호는 넣을 수 없습니다';
+  if (BLOCK.some(w => s.replace(/[\s.\-_*]/g, '').includes(w))) return '쓸 수 없는 표현이 들어 있습니다';
+}
+const hash = s => createHash('sha256').update(s).digest();
+const isAdmin = req => ADMIN && timingSafeEqual(hash(req.headers.authorization || ''), hash('Bearer ' + ADMIN));
+function json(res, code, data) {
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(data));
+}
+async function body(req) {
+  const parts = []; let n = 0;
+  for await (const c of req) { if ((n += c.length) > 2048) return null; parts.push(c) }
+  try { return JSON.parse(Buffer.concat(parts).toString()) } catch { return null }
+}
+
+export const server = http.createServer(async (req, res) => {
+  try {
+    const url = req.url.split('?')[0];
+    res.setHeader('x-content-type-options', 'nosniff');
+    if (ORIGIN && (url === '/api/stream' || url === '/api/wishes')) res.setHeader('access-control-allow-origin', ORIGIN);
+    if (req.method === 'GET' && files[url]) {
+      res.writeHead(200, {
+        'content-type': files[url].type, 'cache-control': 'no-cache',
+        'content-security-policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'"
+      });
+      return res.end(files[url].body);
+    }
+    if (req.method === 'GET' && url === '/healthz') return json(res, 200, { ok: true, clients: clients.size });
+    if (req.method === 'GET' && url === '/api/stream') {
+      if (clients.size >= MAX_CLIENTS) return json(res, 503, { error: '접속자가 많습니다' });
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' });
+      clients.add(res);
+      res.on('close', () => clients.delete(res));
+      return send(res, 'init', { now: Date.now(), count: clients.size, wishes: wishes.slice(-SHOW) });
+    }
+    if (req.method === 'POST' && url === '/api/wishes') {
+      const who = ip(req), n = (hits.get(who) || 0) + 1;
+      hits.set(who, n);
+      if (n > PER_MIN) return json(res, 429, { error: '잠시 뒤에 다시 띄워 주세요' });
+      const b = await body(req);
+      if (!b) return json(res, 400, { error: '보낸 내용을 읽을 수 없습니다' });
+      const name = clean(b.name), text = clean(b.text), bad = problem(name, text);
+      if (bad) return json(res, 400, { error: bad });
+      const w = { id: randomUUID(), name, text, at: Date.now() };
+      wishes.push(w);
+      if (wishes.length > KEEP) wishes.shift();
+      pending.push(w); store(w);
+      return json(res, 201, w);
+    }
+    if (url.startsWith('/api/admin/')) {
+      if (!isAdmin(req)) return json(res, 403, { error: '관리자 암호가 맞지 않습니다' });
+      if (req.method === 'GET' && url === '/api/admin/wishes') return json(res, 200, wishes);
+      if (req.method === 'GET' && url === '/api/admin/ip') return json(res, 200, { ip: ip(req), forwarded: req.headers['x-forwarded-for'] || '' });
+      const id = url.match(/^\/api\/admin\/wishes\/([\w-]+)$/)?.[1];
+      if (req.method === 'DELETE' && id) {
+        if (!wishes.some(w => w.id === id)) return json(res, 404, { error: '이미 없습니다' });
+        wishes = wishes.filter(w => w.id !== id);
+        pending = pending.filter(w => w.id !== id);
+        store({ del: id }); all('remove', id);
+        return json(res, 200, { ok: true });
+      }
+    }
+    json(res, 404, { error: '없는 주소입니다' });
+  } catch (e) {
+    console.error(e);
+    if (!res.headersSent) json(res, 500, { error: '서버 오류입니다' }); else res.destroy();
+  }
+});
+server.listen(PORT, () => console.log(`http://localhost:${server.address().port}` + (ADMIN ? '' : ' (ADMIN_TOKEN이 없어 소망을 지울 수 없음)')));
+process.on('SIGTERM', () => { for (const c of clients) c.end(); server.close(() => process.exit(0)) });
