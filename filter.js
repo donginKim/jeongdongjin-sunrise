@@ -10,10 +10,11 @@ const BAD = new RegExp([
   '카지노', '바카라', '토토',
   'f+u+c+k', 'shit', 'bitch', 'asshole', 'porn', 'nigg', 'tlqkf', 'qudtls', 'wlfkf'
 ].join('|'));
-const EXACT = new Set(['sex', '시바', '보지', '자지', '새끼', 'fuk', 'fck']);
+const EXACT = new Set(['sex', '시바', '보지', '자지', 'fuk', 'fck']);
 
 export function isBad(text) {
-  const words = text.normalize('NFKC').normalize('NFC').toLowerCase()
+  const words = text.normalize('NFC')
+    .replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).toLowerCase() // 전각 문자
     .replace(/\u200b|\u200c|\u200d|\ufeff/g, '').split(/\s+/)
     .map(w => w.replace(/[^가-힣ㄱ-ㅎㅏ-ㅣa-z]/g, '')).filter(Boolean);
   const all = [...words];
