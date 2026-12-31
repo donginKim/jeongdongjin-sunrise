@@ -12,7 +12,7 @@ $('f').onsubmit = async e => {
     $('m').textContent = `최근 소망 ${list.length}개`;
     $('l').replaceChildren(...list.reverse().map(w => {
       const li = document.createElement('li'), s = document.createElement('span'), b = document.createElement('button');
-      s.textContent = (w.name ? w.name + ': ' : '') + w.text;
+      s.textContent = w.text;
       b.textContent = '지우기';
       b.onclick = async () => {
         try { await call('/api/admin/wishes/' + w.id, 'DELETE'); li.remove() } catch (x) { $('m').textContent = x.message }

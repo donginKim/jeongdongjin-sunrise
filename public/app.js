@@ -103,7 +103,7 @@ function next() {
     const c = wishes[turn++ % wishes.length];
     if (!flying.some(f => f.id === c.id)) s = c;
   }
-  return s && { id: s.id, text: s.name ? s.name + ': ' + s.text : s.text };
+  return s && { id: s.id, text: s.text };
 }
 // TV 배경에서는 소망이 방송 자막처럼 화면 아래로 흐른다
 function ticker(x, bottom, w, dt) {
@@ -507,10 +507,10 @@ function add(list) {
 }
 function showList() {
   if (!$('panel').open) return;
-  const rows = wishes.length ? wishes.toReversed() : [{ name: '', text: '아직 소망이 없습니다. 첫 소망을 띄워 주세요.' }];
+  const rows = wishes.length ? wishes.toReversed() : [{ text: '아직 소망이 없습니다. 첫 소망을 띄워 주세요.' }];
   $('list').replaceChildren(...rows.map(w => {
     const li = document.createElement('li');
-    li.textContent = w.name ? w.name + ': ' + w.text : w.text;
+    li.textContent = w.text;
     return li;
   }));
 }
@@ -537,7 +537,7 @@ $('form').onsubmit = async e => {
   if (!text) return put('msg', '소망을 적어 주세요');
   $('send').disabled = true;
   try {
-    const r = await fetch(API + '/api/wishes', { method: 'POST', body: JSON.stringify({ name: $('name').value, text }) });
+    const r = await fetch(API + '/api/wishes', { method: 'POST', body: JSON.stringify({ text }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
     queue.unshift(...add([d])); showList();

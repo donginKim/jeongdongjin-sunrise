@@ -17,7 +17,7 @@ test('소망이 다른 접속자에게 전달되고, 관리자가 지우면 사�
   let got = '';
   const until = async k => { while (!got.includes(k)) got += (await rd.read()).value };
   await until('event: init');
-  const r = await post({ name: '동해', text: '건강하기 <b>' });
+  const r = await post({ text: '건강하기 <b>' });
   assert.equal(r.status, 201);
   assert.equal(r.headers.get('access-control-allow-origin'), 'https://a.github.io');
   const w = await r.json();

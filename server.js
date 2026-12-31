@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID, timingSafeEqual, createHash } from 'node:crypto';
+import { isBad } from './filter.js';
 
 const env = process.env;
 const PORT = Number(env.PORT ?? 3000);
@@ -12,7 +13,6 @@ const MAX_CLIENTS = Number(env.MAX_CLIENTS || 5000);
 const FILE = env.DATA_FILE || path.join(import.meta.dirname, 'data', 'wishes.jsonl');
 const ORIGIN = env.ALLOW_ORIGIN || ''; // 화면을 다른 주소에 둘 때 그 주소
 const KEEP = 500, SHOW = 100;
-const BLOCK = ['시발', '씨발', '병신', '개새끼', '좆', '지랄', '섹스', '카지노', '토토', 'fuck'];
 
 fs.mkdirSync(path.dirname(FILE), { recursive: true });
 let wishes = [];
@@ -21,7 +21,7 @@ if (fs.existsSync(FILE)) {
     try {
       const r = JSON.parse(line);
       if (r.del) wishes = wishes.filter(w => w.id !== r.del);
-      else if (r.id) wishes.push(r);
+      else if (r.id) wishes.push({ id: r.id, text: r.text, at: r.at }); // 예전 기록의 이름은 쓰지 않는다
     } catch {} // 빈 줄이나 쓰다 만 마지막 줄
   }
   wishes = wishes.slice(-KEEP);
@@ -57,14 +57,13 @@ function ip(req) {
 const clean = v => typeof v === 'string'
   ? v.normalize('NFC').replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]/gu, ' ').replace(/\s+/g, ' ').trim() : '';
 const size = s => [...s].length;
-function problem(name, text) {
+function problem(text) {
   if (!text) return '소망을 적어 주세요';
   if (size(text) > 40) return '소망은 40자까지 적을 수 있습니다';
-  if (size(name) > 12) return '이름은 12자까지 적을 수 있습니다';
-  const s = (name + ' ' + text).toLowerCase();
+  const s = text.toLowerCase();
   if (/https?:|www\.|\.(com|net|kr|io|me)\b/.test(s)) return '링크는 넣을 수 없습니다';
   if (/\d{2,3}[-. ]?\d{3,4}[-. ]?\d{4}/.test(s)) return '전화번호는 넣을 수 없습니다';
-  if (BLOCK.some(w => s.replace(/[\s.\-_*]/g, '').includes(w))) return '쓸 수 없는 표현이 들어 있습니다';
+  if (isBad(text)) return '새해에는 고운 말로 적어 주세요';
 }
 const hash = s => createHash('sha256').update(s).digest();
 const isAdmin = req => ADMIN && timingSafeEqual(hash(req.headers.authorization || ''), hash('Bearer ' + ADMIN));
@@ -104,9 +103,9 @@ export const server = http.createServer(async (req, res) => {
       if (n > PER_MIN) return json(res, 429, { error: '잠시 뒤에 다시 띄워 주세요' });
       const b = await body(req);
       if (!b) return json(res, 400, { error: '보낸 내용을 읽을 수 없습니다' });
-      const name = clean(b.name), text = clean(b.text), bad = problem(name, text);
+      const text = clean(b.text), bad = problem(text);
       if (bad) return json(res, 400, { error: bad });
-      const w = { id: randomUUID(), name, text, at: Date.now() };
+      const w = { id: randomUUID(), text, at: Date.now() };
       wishes.push(w);
       if (wishes.length > KEEP) wishes.shift();
       pending.push(w); store(w);
