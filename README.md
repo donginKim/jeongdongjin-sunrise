@@ -31,5 +31,6 @@ WebGL2를 쓸 수 없는 기기에서는 2D 화면(`public/app.js`)이 대신 �
 - 실제 자료: 해안선, 지형 높이, 건물 위치와 바닥 모양, 철길, 도로. 1단위가 1m입니다.
 - 어림한 것: 건물 높이와 외벽, 나무와 사람의 위치, 모래시계 크기, 해의 크기(실제의 약 2배). 해의 방위와 높이는 시각으로 계산한 실제 값입니다.
 - 지어낸 것: 해변 카페, 거실, 술집.
+- 하얀 사람 모형: 지금 함께 보고 있는 사람 수(나 제외). PC는 300명, 휴대폰은 120명까지 그립니다.
 
 지도 자료 © [OpenStreetMap](https://www.openstreetmap.org/copyright) 기여자(ODbL). 고도 자료는 [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)입니다. 손, 배, 소나무, 사람 모델은 Higgsfield로 생성했습니다.

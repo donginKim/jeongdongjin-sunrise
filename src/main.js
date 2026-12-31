@@ -23,7 +23,8 @@ function showList() {
   const r = wishes.length ? wishes.toReversed() : [{ text: '아직 소망이 없습니다. 첫 소망을 띄워 주세요.' }];
   $('list').replaceChildren(...r.map(w => { const li = document.createElement('li'); li.textContent = w.text; return li }));
 }
-const people = n => put('people', `지금 ${n.toLocaleString('ko')}명이 함께 보고 있습니다`);
+let online = 1;
+const people = n => { online = n; W?.guests.set(n - 1); put('people', `지금 ${n.toLocaleString('ko')}명이 함께 보고 있습니다`) };
 function connect() {
   const es = new EventSource(API + '/api/stream'), on = (k, f) => es.addEventListener(k, e => { f(JSON.parse(e.data)); showList() });
   on('init', d => { offset = d.now - Date.now(); wishes = d.wishes; people(d.count) });
@@ -184,7 +185,7 @@ function flying(dt) {
   if (k === 1) { fly = null; pl.yaw = wrap(pl.yaw); lag.y = -.4; step(true); say('정동진 해수욕장에 도착했습니다. 철길에서는 기차를 조심하세요.', 4) }
 }
 function free(x, z) {
-  if (place === 'beach') { if (land.sd(x, z) < -4 || land.ht(x, z) < -.45) return false; if (Math.hypot(x - CAFE.x, z - CAFE.z) < 7) { const c = Math.cos(FACE), s = Math.sin(FACE), dx = x - CAFE.x, dz = z - CAFE.z; if (Math.abs(dx * c - dz * s) < 5.4 && Math.abs(dx * s + dz * c) < 3.9) return false } if (Math.abs(land.ht(x, z) - land.ht(pl.x, pl.z)) > 1.1 * Math.hypot(x - pl.x, z - pl.z) + .05) return false; if (roam(x, z) > REACH) { if (!fly) say('마을은 여기까지입니다. 바다 쪽으로 돌아가 주세요.', 2.5); return false } return !W.near.some(P => inside(P, x, z)) }
+  if (place === 'beach') { if (W.guests.at.some(p => { const d = Math.hypot(p.x - x, p.z - z); return p.v > .5 && d < .5 && d < Math.hypot(p.x - pl.x, p.z - pl.z) })) return false; if (land.sd(x, z) < -4 || land.ht(x, z) < -.45) return false; if (Math.hypot(x - CAFE.x, z - CAFE.z) < 7) { const c = Math.cos(FACE), s = Math.sin(FACE), dx = x - CAFE.x, dz = z - CAFE.z; if (Math.abs(dx * c - dz * s) < 5.4 && Math.abs(dx * s + dz * c) < 3.9) return false } if (Math.abs(land.ht(x, z) - land.ht(pl.x, pl.z)) > 1.1 * Math.hypot(x - pl.x, z - pl.z) + .05) return false; if (roam(x, z) > REACH) { if (!fly) say('마을은 여기까지입니다. 바다 쪽으로 돌아가 주세요.', 2.5); return false } return !W.near.some(P => inside(P, x, z)) }
   const r = rooms[place]; return Math.abs(x) < r.W / 2 - .35 && Math.abs(z) < r.D / 2 - .35 && !(r.blocks || []).some(([a, b, c, d]) => x > a - .2 && x < b + .2 && z > c - .2 && z < d + .2);
 }
 function move(t, dt) {
@@ -284,7 +285,7 @@ async function boot() {
   const names = ['cup', 'mug', 'remote', 'beer', 'ship', 'pine', 'man', 'sit', 'couple', 'family', 'elders'], ld = new GLTFLoader(); let done = 0; const tickL = () => put('load', `정동진을 불러오는 중 ${Math.round(++done / (names.length + 1) * 100)}%`);
   document.fonts?.load('44px "Gowun Dodum"', '새해'); document.fonts?.load('700 50px "Gowun Batang"', '해돋이');
   const [ln, ...g] = await Promise.all([loadLand('w/').then(l => (tickL(), l)), ...names.map(n => ld.loadAsync(`w/${n}.glb`).then(r => (tickL(), r.scene)))]); const glb = Object.fromEntries(names.map((n, i) => [n, g[i]])); land = ln; await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1500))]);
-  setTime(now(), 0); W = buildWorld(land, glb, low); world.add(W.root); W.near = W.solids; const c = W.cafe = makeCafe(); W.cafeY = Math.max(...[-5, 0, 5].flatMap(a => [-3.5, 0, 3.5].map(b => land.ht(CAFE.x + a * Math.cos(FACE) + b * Math.sin(FACE), CAFE.z - a * Math.sin(FACE) + b * Math.cos(FACE))))) + .08; c.g.position.set(CAFE.x, W.cafeY, CAFE.z); c.g.rotation.y = FACE; world.add(c.g); rooms.cafe = { W: c.W, D: c.D, blocks: [[-4.7, 4.7, -3.4, -2.5], [-2.3, 2.3, 1.8, 3.4], [-3.75, -2.05, -.9, .15], [1.85, 3.55, -.4, .6]] };
+  setTime(now(), 0); W = buildWorld(land, glb, low); world.add(W.root); W.near = W.solids; W.guests.set(online - 1); const c = W.cafe = makeCafe(); W.cafeY = Math.max(...[-5, 0, 5].flatMap(a => [-3.5, 0, 3.5].map(b => land.ht(CAFE.x + a * Math.cos(FACE) + b * Math.sin(FACE), CAFE.z - a * Math.sin(FACE) + b * Math.cos(FACE))))) + .08; c.g.position.set(CAFE.x, W.cafeY, CAFE.z); c.g.rotation.y = FACE; world.add(c.g); rooms.cafe = { W: c.W, D: c.D, blocks: [[-4.7, 4.7, -3.4, -2.5], [-2.3, 2.3, 1.8, 3.4], [-3.75, -2.05, -.9, .15], [1.85, 3.55, -.4, .6]] };
   rooms.home = makeHome(rt, tTex); rooms.bar = makeBar(rt, tTex, glb.sit); W.bake(renderer);
   { const s = new THREE.Scene(); s.background = new THREE.Color('#2a211c'); const a = (c, x, y, z, w, h) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, side: 2 })); p.position.set(x, y, z); p.lookAt(0, 0, 0); s.add(p) }; a(new THREE.Color(4, 2.6, 1.5), 2, 3, 1, 1.6, 1.6); a(new THREE.Color(1.4, 1, .9), 0, 1, -4, 3, 1.6); a(new THREE.Color(.6, .5, .5), -4, 0, 2, 3, 3); roomEnv = pm.fromScene(s, .04); for (const k of ['home', 'bar']) { rooms[k].s.environment = roomEnv.texture; rooms[k].s.environmentIntensity = .35 } }
   for (const [k, c] of Object.entries(HAND)) { const g = new THREE.Group(), o = glb[c.k]; o.scale.setScalar(c.s); g.add(o); o.traverse(q => { if (q.isMesh) { q.material.metalness = Math.min(q.material.metalness, 1); q.material.envMapIntensity = .8; q.frustumCulled = false } }); if (c.steam) { const p = new THREE.Mesh(new THREE.PlaneGeometry(.13, .2), steamMat); p.position.set(...c.steam); p.position.y += .08; g.add(p) } handScene.add(g); hands[k] = { g, c } }

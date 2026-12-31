@@ -251,6 +251,33 @@ function train() { // 실제 전동차처럼 앞이 뾰족한 6량 열차
   return { cars, glass, L: L + .6 };
 }
 
+// 함께 보고 있는 사람 수만큼 해변에 서는 하얀 모형. 자리는 모든 화면에서 같고, 시작 자리 가까이부터 채운다
+function guests(L, root, tick, taken, max) {
+  const part = (g, x, y, z, rz = 0, sz = 1) => { g.scale(1, 1, sz); g.rotateZ(rz); g.translate(x, y, z); return g };
+  const geo = mergeGeometries([
+    ...[-1, 1].flatMap(s => [part(new THREE.CapsuleGeometry(.075, .66, 3, 9), s * .095, .405, 0), part(new THREE.CapsuleGeometry(.048, .5, 3, 8), s * .262, 1.09, 0, s * .1)]),
+    part(new THREE.CapsuleGeometry(.175, .36, 4, 12), 0, 1.09, 0, 0, .68), part(new THREE.CylinderGeometry(.05, .055, .12, 9), 0, 1.46, 0), part(new THREE.SphereGeometry(.115, 14, 11), 0, 1.6, 0)]);
+  const m = new THREE.MeshStandardMaterial({ color: '#fbfaf7', roughness: .62 }), me = new THREE.InstancedMesh(geo, m, max), R = rng(2027), at = [], o = new THREE.Object3D(), S = [203, 3];
+  m.onBeforeCompile = sh => { sh.uniforms.uT = U.uT; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
+ {float f=instanceMatrix[3].x*2.3+instanceMatrix[3].z*1.7;float b=transformed.y*transformed.y;transformed.x+=b*(sin(uT*.57+f)*.009+sin(uT*.21+f*2.)*.012);transformed.z+=b*sin(uT*.43+f*1.3)*.010;}`) }; m.customProgramCacheKey = () => 'guests';
+  const turn = (dx, dz) => { const a = Math.atan2(-dx, -dz) - FACE; return Math.atan2(Math.sin(a), Math.cos(a)) }, land = Math.sign(turn(217.2 - S[0], 18.6 - S[1])); // 시작 자리에서 해변이 이어지는 쪽
+  for (let k = 0; at.length < max && k < 60000; k++) {
+    const r = 5 + Math.sqrt(at.length) * 3.6 + k * .0012, a = R() * 6.283, q = Math.sqrt(R()) * r, x = 209 + Math.cos(a) * q, z = 11 + Math.sin(a) * q, d = L.sd(x, z), dx = x - S[0], dz = z - S[1], l = Math.hypot(dx, dz);
+    const side = turn(dx, dz), off = Math.abs(side);
+    if (at.length < 8 && k < 20000 && (side * land < 0 || off < .2 || off > .4 || l < 11 || l > 30)) continue; // 처음 여덟 명은 폭이 좁은 휴대폰 첫 화면에서도 보이는 자리에
+    if (d < 6 || d > 60 || l < 3 || off < .2 && l < 60 || Math.hypot(x - 180, z + 12) < 9 || at.some(p => Math.hypot(p.x - x, p.z - z) < 1.25)) continue; // 물, 시작 자리, 해를 가리는 길, 카페는 비운다
+    if (taken.some(P => { const c = P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length], [0, 0]), w = Math.max(...P.map(p => Math.hypot(p[0] - c[0], p[1] - c[1]))); return Math.hypot(c[0] - x, c[1] - z) < w + .7 })) continue;
+    at.push({ x, z, y: L.ht(x, z) - .02, a: FACE + (R() - .5) * .5, s: .9 + R() * .17, v: 0 });
+  }
+  me.count = 0; me.castShadow = me.receiveShadow = true; me.frustumCulled = false; root.add(me); let want = 0;
+  tick.push((t, dt) => {
+    let top = 0, dirty = false;
+    at.forEach((p, i) => { const to = i < want ? 1 : 0; if (p.v !== to) { p.v = to ? Math.min(1, p.v + dt * 1.6) : Math.max(0, p.v - dt * 1.6); dirty = true; const e = p.v * p.v * (3 - 2 * p.v); o.position.set(p.x, p.y, p.z); o.rotation.y = p.a; o.scale.set(p.s * (.6 + .4 * e), p.s * Math.max(e, .001), p.s * (.6 + .4 * e)); o.updateMatrix(); me.setMatrixAt(i, o.matrix) } if (p.v > 0) top = i + 1 });
+    me.count = top; if (dirty) me.instanceMatrix.needsUpdate = true;
+  });
+  return { set: n => { want = clamp(n, 0, at.length) }, at, max: at.length };
+}
+
 export function buildWorld(L, glb, low) {
   const root = new THREE.Group(), tick = [], R = rng(4242), d0 = new THREE.Object3D();
   const land = terrain(L); root.add(land);
@@ -360,7 +387,7 @@ export function buildWorld(L, glb, low) {
     T.glass.emissiveIntensity = .15 + U.uNight.value * 1.1;
     T.cars.forEach((c, i) => { const m = st.s - st.dir * (i + .5) * T.L, a = m + st.dir * 8, b = m - st.dir * 8; c.visible = Math.min(a, b) > 1 && Math.max(a, b) < st.end - 1; if (!c.visible) return; const A = on(a), B = on(b); c.position.copy(A).add(B).multiplyScalar(.5); c.rotation.set(0, -Math.atan2(A.z - B.z, A.x - B.x), Math.atan2(A.y - B.y, 16)) });
   });
-  return { root, tick, solids, bake, station: st, train: T };
+  return { root, tick, solids, bake, station: st, train: T, guests: guests(L, root, tick, solids, low ? 120 : 300) };
 }
 export const FACE = -THREE.MathUtils.degToRad(119); // 해 쪽을 보는 각도
 
