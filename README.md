@@ -11,7 +11,7 @@
 |---|---|---|
 | `ADMIN_TOKEN` | 관리자 암호. 없으면 지우기를 쓸 수 없음 | 없음 |
 | `TRUST_PROXY` | 앞단 프록시 수. Railway는 2. `/api/admin/ip`로 확인 | 0 |
-| `POSTS_PER_MINUTE` | IP당 분당 소망 수 | 10 |
+| `POSTS_PER_MINUTE` | IP당 분당 소망 수. 한 사람은 따로 5, 10, 20, 30초씩 기다린다 | 30 |
 | `MAX_CLIENTS` | 동시 접속 상한 | 5000 |
 | `ALLOW_ORIGIN` | 화면을 다른 주소(GitHub Pages)에 둘 때 그 주소 | 없음 |
 | `DATA_FILE` | 소망 저장 파일 | `data/wishes.jsonl` |

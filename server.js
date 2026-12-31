@@ -8,7 +8,7 @@ const env = process.env;
 const PORT = Number(env.PORT ?? 3000);
 const ADMIN = env.ADMIN_TOKEN || '';
 const HOPS = Number(env.TRUST_PROXY || 0); // 앞단 프록시 수. 0이면 X-Forwarded-For를 무시한다
-const PER_MIN = Number(env.POSTS_PER_MINUTE || 10);
+const PER_MIN = Number(env.POSTS_PER_MINUTE || 30);
 const MAX_CLIENTS = Number(env.MAX_CLIENTS || 5000);
 const FILE = env.DATA_FILE || path.join(import.meta.dirname, 'data', 'wishes.jsonl');
 const ORIGIN = env.ALLOW_ORIGIN || ''; // 화면을 다른 주소에 둘 때 그 주소
@@ -53,6 +53,14 @@ setInterval(() => { for (const c of clients) c.write(': ping\n\n') }, 25000).unr
 
 const hits = new Map();
 setInterval(() => hits.clear(), 60000).unref();
+// 한 사람이 연달아 보내면 점점 오래 기다리게 한다. 1분 동안 쉬면 처음으로 돌아간다
+const GAPS = [5, 10, 20, 30], REST = 60000, turns = new Map();
+setInterval(() => { const t = Date.now(); for (const [k, v] of turns) if (t - v.at > REST) turns.delete(k) }, 30000).unref();
+const waitOf = k => { const v = turns.get(k); return v ? Math.max(0, Math.ceil((v.until - Date.now()) / 1000)) : 0 };
+function sent(k) {
+  const t = Date.now(), v = turns.get(k), n = v && t - v.at < REST ? v.n + 1 : 0, gap = GAPS[Math.min(n, GAPS.length - 1)];
+  turns.set(k, { n, at: t, until: t + gap * 1000 }); return gap;
+}
 function ip(req) {
   const list = (req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
   return (HOPS > 0 && list.at(-HOPS)) || req.socket.remoteAddress;
@@ -106,13 +114,15 @@ export const server = http.createServer(async (req, res) => {
       if (n > PER_MIN) return json(res, 429, { error: '잠시 뒤에 다시 띄워 주세요' });
       const b = await body(req);
       if (!b) return json(res, 400, { error: '보낸 내용을 읽을 수 없습니다' });
+      const key = who + ' ' + (/^[\w-]{8,40}$/.test(b.me) ? b.me : ''), wait = waitOf(key); // 임의의 기기 번호. 저장하지 않는다
+      if (wait) return json(res, 429, { error: `${wait}초 뒤에 다시 띄울 수 있습니다`, wait });
       const text = clean(b.text), bad = problem(text);
       if (bad) return json(res, 400, { error: bad });
       const w = { id: randomUUID(), text, at: Date.now() };
       wishes.push(w);
       if (wishes.length > KEEP) wishes.shift();
       pending.push(w); store(w);
-      return json(res, 201, w);
+      return json(res, 201, { ...w, wait: sent(key) });
     }
     if (url.startsWith('/api/admin/')) {
       if (!isAdmin(req)) return json(res, 403, { error: '관리자 암호가 맞지 않습니다' });

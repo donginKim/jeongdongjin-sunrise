@@ -25,7 +25,8 @@ footer{display:grid;gap:10px;padding-bottom:16px}
 button,input[type=text]{font:inherit;min-height:44px;border-radius:22px;border:1px solid #ffffff66;background:#120f1ecc;color:#fff;padding:0 16px}
 button{cursor:pointer}
 button[aria-pressed=true]{background:#ffe3c2;color:#2a1220;border-color:#ffe3c2}
-#send{background:#d9402b;border-color:#d9402b}
+#send{min-width:78px;flex:none;font-variant-numeric:tabular-nums;background:#d9402b;border-color:#d9402b}
+#send:disabled{background:#4a3440;border-color:#4a3440;cursor:default}
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
 form{flex:1 1 300px;display:flex;gap:8px}
 #wish{flex:1}

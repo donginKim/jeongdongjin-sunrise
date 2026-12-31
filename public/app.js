@@ -531,21 +531,26 @@ function connect() {
   };
 }
 connect();
+// 연달아 보내면 서버가 정한 시간만큼 버튼에 남은 초를 보여 주고 기다린다
+const ME = (() => { let v; try { v = localStorage.getItem('me') } catch {} if (!v) { v = Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('me', v) } catch {} } return v })();
+function cool(sec) {
+  const until = Date.now() + sec * 1000, f = () => { const n = Math.ceil((until - Date.now()) / 1000); $('send').disabled = n > 0; $('send').textContent = n > 0 ? n + '초' : '띄우기'; if (n > 0) setTimeout(f, 200) }; f();
+}
 $('form').onsubmit = async e => {
   e.preventDefault();
   const text = $('wish').value.trim();
   if (!text) return put('msg', '소망을 적어 주세요');
-  $('send').disabled = true;
+  $('send').disabled = true; let wait = 0;
   try {
-    const r = await fetch(API + '/api/wishes', { method: 'POST', body: JSON.stringify({ text }) });
-    const d = await r.json();
+    const r = await fetch(API + '/api/wishes', { method: 'POST', body: JSON.stringify({ text, me: ME }) });
+    const d = await r.json(); wait = d.wait || 0; delete d.wait;
     if (!r.ok) throw new Error(d.error);
     queue.unshift(...add([d])); showList();
     $('wish').value = ''; put('msg', '소망을 띄웠습니다');
   } catch (x) {
     put('msg', x instanceof TypeError || x instanceof SyntaxError ? '연결이 끊겨 띄우지 못했습니다. 다시 눌러 주세요.' : x.message);
   }
-  $('send').disabled = false;
+  cool(wait);
 };
 $('open').onclick = () => { $('panel').showModal(); showList() };
 $('close').onclick = () => $('panel').close();

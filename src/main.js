@@ -251,10 +251,16 @@ let ratio = Math.min(devicePixelRatio || 1, low ? 1.4 : 1.8), slow = 0;
 let footH = 66; // 메뉴를 펴도 풍경이 밀리지 않게, 접힌 높이를 기준으로 삼는다
 function size() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); cam.aspect = handCam.aspect = w / h; cam.fov = w < h ? 74 : 60; cam.updateProjectionMatrix(); handCam.fov = w < h ? 60 : 48; handCam.updateProjectionMatrix(); const foot = document.querySelector('footer'); if (!foot.classList.contains('open')) { if (foot.offsetHeight) footH = foot.offsetHeight; stage.style.setProperty('--foot', footH + 'px') } const f = (foot.offsetHeight ? footH : 0) / h; base = f * (w < h ? .16 : .2); tilt = -f * (w < h ? .2 : .1) }
 new ResizeObserver(size).observe(stage); new ResizeObserver(size).observe(document.querySelector('footer'));
+// 연달아 보내면 서버가 정한 시간만큼 버튼에 남은 초를 보여 주고 기다린다
+const ME = (() => { let v; try { v = localStorage.getItem('me') } catch {} if (!v) { v = Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('me', v) } catch {} } return v })();
+function cool(sec) {
+  const until = Date.now() + sec * 1000, f = () => { const n = Math.ceil((until - Date.now()) / 1000); $('send').disabled = n > 0; $('send').textContent = n > 0 ? n + '초' : '띄우기'; if (n > 0) setTimeout(f, 200) }; f();
+}
 $('form').onsubmit = async e => {
+  let wait = 0;
   e.preventDefault(); const text = $('wish').value.trim(); if (!text) return put('msg', '소망을 적어 주세요'); $('send').disabled = true;
-  try { const r = await fetch(API + '/api/wishes', { method: 'POST', body: JSON.stringify({ text }) }), d = await r.json(); if (!r.ok) throw new Error(d.error); if (pend) { queue.unshift(pend.w); pend = null } queue.unshift(...add([d])); lampWait = 0; lamps.forEach(l => { l.read = Math.min(l.read, l.t) }); showList(); $('wish').value = ''; put('msg', '소망을 띄웠습니다'); setTimeout(() => { if ($('msg').textContent === '소망을 띄웠습니다') put('msg', '') }, 4000) }
-  catch (x) { put('msg', x instanceof TypeError || x instanceof SyntaxError ? '연결이 끊겨 띄우지 못했습니다. 다시 눌러 주세요.' : x.message) } $('send').disabled = false;
+  try { const r = await fetch(API + '/api/wishes', { method: 'POST', body: JSON.stringify({ text, me: ME }) }), d = await r.json(); wait = d.wait || 0; delete d.wait; if (!r.ok) throw new Error(d.error); if (pend) { queue.unshift(pend.w); pend = null } queue.unshift(...add([d])); lampWait = 0; lamps.forEach(l => { l.read = Math.min(l.read, l.t) }); showList(); $('wish').value = ''; put('msg', '소망을 띄웠습니다'); setTimeout(() => { if ($('msg').textContent === '소망을 띄웠습니다') put('msg', '') }, 4000) }
+  catch (x) { put('msg', x instanceof TypeError || x instanceof SyntaxError ? '연결이 끊겨 띄우지 못했습니다. 다시 눌러 주세요.' : x.message) } cool(wait);
 };
 $('open').onclick = () => { $('panel').showModal(); showList() }; $('close').onclick = () => $('panel').close();
 $('bg').onclick = () => { $('choices').replaceChildren(...Object.entries(NAMES).map(([k, n]) => { const b = document.createElement('button'), i = document.createElement('img'); b.setAttribute('aria-pressed', k === place); i.src = `w/${k}.jpg`; i.alt = ''; i.width = 480; i.height = 300; b.append(i, n); b.onclick = () => { if (ready) go(k); $('scenes').close() }; return b })); $('scenes').showModal() }; $('bgclose').onclick = () => $('scenes').close();
