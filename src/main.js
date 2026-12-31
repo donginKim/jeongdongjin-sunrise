@@ -151,7 +151,7 @@ const clock = m => kst(RISE + m * 60000);
 // ---------- 걷기 ----------
 let land, W, rooms = {}, bob = 0, stepAt = 0, walk = 0, base = 0; const pl = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0 }, keys = new Set(), joy = { x: 0, y: 0 };
 const CAFE = { x: 180, z: -12 }, START = { beach: [203, 3, FACE + .03, .03], cafe: [.35, -.75, 0, -.01], home: [0, .5, 0, -.05], bar: [-1.1, 2.1, -.2, .1] };
-function go(k) { place = k; store('scene', k); const s = START[k]; Object.assign(pl, { x: s[0], z: s[1], yaw: s[2] - (innerWidth < innerHeight ? .13 : 0), pitch: s[3], vx: 0, vz: 0, y: null }); lamps.forEach(l => l.on && l.end()); crawl.forEach(c => showing.delete(c.id)); crawl = []; lampWait = .6; act.v = act.to = 0; act.t = 7; document.body.classList.toggle('compact', k === 'home' || k === 'bar'); envM = 1e9; tone() }
+function go(k) { facing = false; place = k; store('scene', k); const s = START[k]; Object.assign(pl, { x: s[0], z: s[1], yaw: s[2] - (innerWidth < innerHeight ? .13 : 0), pitch: s[3], vx: 0, vz: 0, y: null }); lamps.forEach(l => l.on && l.end()); crawl.forEach(c => showing.delete(c.id)); crawl = []; lampWait = .6; act.v = act.to = 0; act.t = 7; document.body.classList.toggle('compact', k === 'home' || k === 'bar'); envM = 1e9; tone() }
 const inside = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, b] = P[i], [u, v] = P[j]; if ((b > z) !== (v > z) && x < (u - a) * (z - b) / (v - b) + a) c = !c } return c };
 function free(x, z) {
   if (place === 'beach') { if (land.sd(x, z) < -4 || land.ht(x, z) < -.45) return false; if (Math.hypot(x - CAFE.x, z - CAFE.z) < 7) { const c = Math.cos(FACE), s = Math.sin(FACE), dx = x - CAFE.x, dz = z - CAFE.z; if (Math.abs(dx * c - dz * s) < 5.4 && Math.abs(dx * s + dz * c) < 3.9) return false } if (Math.abs(land.ht(x, z) - land.ht(pl.x, pl.z)) > 1.1 * Math.hypot(x - pl.x, z - pl.z) + .05) return false; return x > -1080 && x < 1280 && z > -1130 && z < 1430 && !W.near.some(P => inside(P, x, z)) }
@@ -170,12 +170,19 @@ function move(t, dt) {
 let tilt = 0;
 // 해 뜨는 쪽(방에서는 TV)을 가리키는 화살표. 이미 그쪽을 보고 있으면 흐려진다
 const way = $('way'), wayArrow = way.querySelector('svg'), wayText = way.querySelector('span'); let wayA = 0;
+const wayTo = () => place === 'beach' ? FACE : place === 'cafe' ? 0 : Math.atan2(pl.x, pl.z + rooms[place].D / 2);
+let facing = false; // 버튼을 누르면 그쪽이 가운데 올 때까지 부드럽게 돌아본다. 도중에 화면을 끌면 멈춘다
+const face = () => { if (ready) facing = true }; $('face').onclick = face; wayArrow.onclick = face;
+function turnToSun(dt) {
+  if (!facing) return; const r = wrap(wayTo() - pl.yaw), p = START[place][3] - pl.pitch, k = still ? 1 : 1 - Math.exp(-dt * 5);
+  pl.yaw += r * k; pl.pitch += p * k; lag.x = clamp(lag.x - r * k * .5, -.3, .3); if (Math.abs(r) < .002 && Math.abs(p) < .002) facing = false;
+}
 function pointWay(dt) {
-  const room = place === 'home' || place === 'bar', to = place === 'beach' ? FACE : room ? Math.atan2(pl.x, pl.z + rooms[place].D / 2) : 0, r = wrap(to - pl.yaw), off = THREE.MathUtils.smoothstep(Math.abs(r), .3, .65);
+  const room = place === 'home' || place === 'bar', r = wrap(wayTo() - pl.yaw), off = THREE.MathUtils.smoothstep(Math.abs(r), .3, .65);
   wayA += (.22 + .5 * off - wayA) * Math.min(1, dt * 5); way.style.opacity = wayA.toFixed(3); wayArrow.style.transform = `perspective(160px) rotateX(48deg) rotateZ(${(-r * 57.2958).toFixed(1)}deg)`;
   const s = room ? '해돋이 TV' : '해 뜨는 쪽'; if (wayText.textContent !== s) wayText.textContent = s; wayText.style.opacity = off.toFixed(2);
 }
-const look = (dx, dy) => { const k = 2.1 / cv.clientHeight; pl.yaw += dx * k; pl.pitch = clamp(pl.pitch + dy * k, -1.2, 1.2); lag.x = clamp(lag.x - dx * k * 1.5, -.6, .6); lag.y = clamp(lag.y + dy * k * 1.5, -.5, .5) };
+const look = (dx, dy) => { facing = false; const k = 2.1 / cv.clientHeight; pl.yaw += dx * k; pl.pitch = clamp(pl.pitch + dy * k, -1.2, 1.2); lag.x = clamp(lag.x - dx * k * 1.5, -.6, .6); lag.y = clamp(lag.y + dy * k * 1.5, -.5, .5) };
 addEventListener('keydown', e => { if (/INPUT/.test(e.target.tagName) && e.target.type === 'text' || document.querySelector('dialog[open]')) return; if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { if (e.target.type === 'range' && e.code.startsWith('Arrow')) return; keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); hint(false) } });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear()); $('wish').addEventListener('focus', () => keys.clear());
 const drag = new Map(), J = $('joy'), K = $('knob');
@@ -223,7 +230,7 @@ function frame(ms) {
   const dt = Math.min(.08, (ms - last) / 1000 || .016); last = ms; T += dt;
   if (mode === 'play') { sim += dt * 70 / 60; if (sim >= 30) { sim = 30; setMode('scrub') } }
   const m = mode === 'live' ? (now() - RISE) / 60000 : sim; $('scrub').value = clamp(m, -40, 30); words(m); setTime(RISE + m * 60000, T); light(m);
-  move(T, dt); pointWay(dt); for (const f of W.tick) f(T, dt); moveSway(T); findSun(); lamps.forEach(l => l.step(T, dt)); const inn = place === 'home' || place === 'bar';
+  turnToSun(dt); move(T, dt); pointWay(dt); for (const f of W.tick) f(T, dt); moveSway(T); findSun(); lamps.forEach(l => l.step(T, dt)); const inn = place === 'home' || place === 'bar';
   if (!inn) launch(dt); W.cafe.L.forEach((l, i) => l.intensity = (place === 'cafe' ? 1.5 : 1.1) + U.uNight.value * 3.2);
   let sc = world; if (inn) { const r = rooms[place]; sc = r.s; r.tv.glow(T); r.clock?.(459 + m); r.neon?.(T); if (!low || tvN++ % 2 === 0) broadcast(T, low ? dt * 2 : dt, m) } else follow(cam.position);
   renderer.clear(); renderer.render(sc, cam); moveHand(T, dt, walk); renderer.clearDepth(); renderer.render(handScene, handCam);
