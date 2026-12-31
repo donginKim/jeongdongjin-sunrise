@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wish-')), 'w.jsonl');
-Object.assign(process.env, { PORT: '0', ADMIN_TOKEN: 'secret', DATA_FILE: FILE, POSTS_PER_MINUTE: '8', ALLOW_ORIGIN: 'https://a.github.io' });
+Object.assign(process.env, { WEATHER_URL: '', PORT: '0', ADMIN_TOKEN: 'secret', DATA_FILE: FILE, POSTS_PER_MINUTE: '8', ALLOW_ORIGIN: 'https://a.github.io' });
 const { server } = await import('../server.js');
 if (!server.listening) await new Promise(r => server.once('listening', r));
 const base = 'http://localhost:' + server.address().port;

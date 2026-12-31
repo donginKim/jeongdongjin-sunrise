@@ -19,7 +19,7 @@ header,footer{position:relative;padding:20px max(4vw,16px)}
 header{text-shadow:0 1px 10px #0008}
 h1{font:700 clamp(26px,4.4vw,44px)/1.1 "Gowun Batang",serif;margin:0 0 8px}
 #count{font-size:clamp(18px,2.6vw,24px);font-variant-numeric:tabular-nums;margin:0}
-#note{margin:2px 0 0;font-size:15px}
+#note{margin:2px 0 0;font-size:15px}#wx{margin:4px 0 0;font-size:16px;font-weight:700;color:#ffe3c2}#wx:empty{display:none}
 footer{display:grid;gap:10px;padding-bottom:16px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 button,input[type=text]{font:inherit;min-height:44px;border-radius:22px;border:1px solid #ffffff66;background:#120f1ecc;color:#fff;padding:0 16px}
@@ -69,7 +69,7 @@ small a{color:inherit}
 @media(max-width:600px),(max-height:500px){
 main{min-height:0;height:100dvh}body{overflow:hidden}
 header,.compact header{padding:12px 16px 18px}
-h1,.compact h1{font-size:19px;margin:0 0 2px}#count,.compact #count{font-size:16px}#note,#people{font-size:13px;margin:0;max-width:calc(100% - 92px)}
+h1,.compact h1{font-size:19px;margin:0 0 2px}#count,.compact #count{font-size:16px}#wx{font-size:14px;margin:2px 0 0}#note,#people{font-size:13px;margin:0;max-width:calc(100% - 92px)}
 #hint,#edge,#load{font-size:14px;padding:8px 14px}
 footer{padding:10px 12px 8px;gap:7px}form{gap:8px}
 #tools,#about{display:none}
@@ -95,6 +95,7 @@ footer.open #tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}foot
 <p id="count"></p>
 <p id="note" aria-live="polite"></p>
 <p id="people"></p>
+<p id="wx" aria-label="정동진의 지금 날씨"></p>
 </header>
 <footer>
 <div class="row" id="tools">
@@ -110,8 +111,8 @@ footer.open #tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}foot
 <form id="form"><input id="wish" type="text" maxlength="40" autocomplete="off" aria-label="새해 소망이나 인사말" placeholder="새해 소망이나 인사말"><button id="send">띄우기</button></form>
 </div>
 <p id="msg" role="status"></p>
-<small id="about">그림으로 만든 해돋이이며 실제 현장 영상이 아닙니다. 지형과 건물 위치는 실제 자료를 썼습니다(지도 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자, 고도 <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a>). 띄운 소망은 모두에게 공개됩니다.</small>
-<small id="cred">실제 영상이 아닌 그림입니다. 지도 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></small>
+<small id="about">그림으로 만든 해돋이이며 실제 현장 영상이 아닙니다. 지형과 건물 위치는 실제 자료를 썼습니다(지도 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자, 고도 <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a>, 날씨 <a href="https://open-meteo.com/">Open-Meteo</a>). 띄운 소망은 모두에게 공개됩니다.</small>
+<small id="cred">실제 영상이 아닌 그림입니다. 지도 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, 날씨 <a href="https://open-meteo.com/">Open-Meteo</a></small>
 </footer>
 <p id="load" role="status">정동진을 불러오는 중</p>
 <p id="hint" hidden><span class="pc">W A S D로 걷고, 화면을 끌어 둘러보세요. Shift를 누르면 달립니다.</span><span class="mo">왼쪽 원으로 걷고, 화면을 밀어 둘러보세요.</span></p>

@@ -37,6 +37,24 @@ for (const f of fs.readdirSync(PUB, { recursive: true })) {
 }
 files['/'] = files['/index.html']; files['/admin'] = files['/admin.html'];
 
+// 정동진의 지금 날씨. 서버만 10분에 한 번 받아 와 모두에게 나눠 준다
+const WEATHER = env.WEATHER_URL ?? 'https://api.open-meteo.com/v1/forecast?latitude=37.689&longitude=129.0345&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m&wind_speed_unit=ms';
+let weather = null, weatherAt = 0;
+async function pollWeather() {
+  let next = 600000;
+  try {
+    const r = await fetch(WEATHER, { signal: AbortSignal.timeout(8000) }), c = (await r.json()).current;
+    const w = { temp: c.temperature_2m, code: c.weather_code, cloud: c.cloud_cover, wind: c.wind_speed_10m, dir: c.wind_direction_10m };
+    if (!Object.values(w).every(Number.isFinite)) throw new Error('날씨 값이 비어 있음');
+    weatherAt = Date.now();
+    if (JSON.stringify(w) !== JSON.stringify(weather)) all('weather', weather = w);
+  } catch (e) {
+    console.error('날씨를 받지 못함', e.message); next = 120000;
+    if (weather && Date.now() - weatherAt > 7200000) all('weather', weather = null); // 두 시간 넘게 지난 날씨는 쓰지 않는다
+  }
+  setTimeout(pollWeather, next).unref();
+}
+
 const clients = new Set();
 let pending = [], sentCount = -1;
 function send(res, event, data) {
@@ -44,6 +62,7 @@ function send(res, event, data) {
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 const all = (event, data) => { for (const c of clients) send(c, event, data) };
+if (WEATHER) pollWeather();
 // 접속이 몰려도 견디도록 새 소망은 1초마다 묶어서 보낸다
 setInterval(() => {
   if (pending.length) { all('wishes', pending.slice(-50)); pending = [] }
@@ -106,7 +125,7 @@ export const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' });
       clients.add(res);
       res.on('close', () => clients.delete(res));
-      return send(res, 'init', { now: Date.now(), count: clients.size, wishes: wishes.slice(-SHOW) });
+      return send(res, 'init', { now: Date.now(), count: clients.size, weather, wishes: wishes.slice(-SHOW) });
     }
     if (req.method === 'POST' && url === '/api/wishes') {
       const who = ip(req), n = (hits.get(who) || 0) + 1;

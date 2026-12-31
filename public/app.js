@@ -532,6 +532,8 @@ const people = n => put('people', `지금 ${n.toLocaleString('ko')}명이 함께
 // GitHub Pages에서 열면 소망 서버가 다른 주소에 있다
 const API = location.hostname.endsWith('.github.io') ? 'https://wishes-production-71634f78.up.railway.app' : '';
 let es;
+const WX = [[0, '맑음'], [1, '대체로 맑음'], [2, '구름 조금'], [3, '흐림'], [48, '안개'], [57, '이슬비'], [67, '비'], [77, '눈'], [82, '소나기'], [86, '소낙눈'], [99, '천둥번개']], WIND = ['북풍', '북동풍', '동풍', '남동풍', '남풍', '남서풍', '서풍', '북서풍'];
+const setWx = w => put('wx', w ? `${WX.find(n => w.code <= n[0])?.[1] ?? '흐림'}, ${Math.round(w.temp) || 0}℃, ${WIND[Math.round(w.dir / 45) % 8]} ${Math.round(w.wind)}m/s` : '');
 function connect() {
   es = new EventSource(API + '/api/stream');
   const on = (k, f) => es.addEventListener(k, e => { f(JSON.parse(e.data)); showList() });
@@ -539,6 +541,8 @@ function connect() {
   on('wishes', d => { queue = [...queue, ...add(d)].slice(-40) });
   on('remove', id => { for (const k of [wishes, queue, flying]) { const i = k.findIndex(w => w.id === id); if (i >= 0) k.splice(i, 1) } });
   on('count', people);
+  on('weather', setWx);
+  on('init', d => setWx(d.weather || null));
   es.onerror = () => {
     put('people', '소망 서버에 연결하고 있습니다');
     if (es.readyState === 2) setTimeout(connect, 3000 + Math.random() * 5000);

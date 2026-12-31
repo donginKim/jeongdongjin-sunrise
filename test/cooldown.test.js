@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cool-')), 'w.jsonl');
-Object.assign(process.env, { PORT: '0', DATA_FILE: FILE, POSTS_PER_MINUTE: '100' });
+Object.assign(process.env, { WEATHER_URL: '', PORT: '0', DATA_FILE: FILE, POSTS_PER_MINUTE: '100' });
 const { server } = await import('../server.js');
 if (!server.listening) await new Promise(r => server.once('listening', r));
 test.after(() => { server.closeAllConnections(); server.close() });
