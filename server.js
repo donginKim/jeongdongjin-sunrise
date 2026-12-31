@@ -28,11 +28,14 @@ if (fs.existsSync(FILE)) {
 }
 const store = r => fs.appendFile(FILE, JSON.stringify(r) + '\n', e => e && console.error('저장 실패', e.message));
 
-const files = {};
-for (const [url, name, type] of [
-  ['/', 'index.html', 'text/html'], ['/app.js', 'app.js', 'text/javascript'],
-  ['/admin', 'admin.html', 'text/html'], ['/admin.js', 'admin.js', 'text/javascript']
-]) files[url] = { type: type + '; charset=utf-8', body: fs.readFileSync(path.join(import.meta.dirname, 'public', name)) };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', json: 'application/json', glb: 'model/gltf-binary', jpg: 'image/jpeg', bin: 'application/octet-stream' };
+const files = {}; // 시작할 때 public 폴더를 통째로 읽어 두고, 그 안의 파일만 내준다
+const PUB = path.join(import.meta.dirname, 'public');
+for (const f of fs.readdirSync(PUB, { recursive: true })) {
+  const p = path.join(PUB, f), type = TYPES[path.extname(f).slice(1)];
+  if (type && fs.statSync(p).isFile()) files['/' + f] = { type, body: fs.readFileSync(p) };
+}
+files['/'] = files['/index.html']; files['/admin'] = files['/admin.html'];
 
 const clients = new Set();
 let pending = [], sentCount = -1;
@@ -85,7 +88,7 @@ export const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && files[url]) {
       res.writeHead(200, {
         'content-type': files[url].type, 'cache-control': 'no-cache',
-        'content-security-policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'"
+        'content-security-policy': "default-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'"
       });
       return res.end(files[url].body);
     }

@@ -36,5 +36,9 @@ test('잘못된 입력을 거절하고, 많이 보내면 막는다', async () =>
 });
 test('다른 경로의 파일은 내주지 않는다', async () => {
   assert.equal((await fetch(base + '/server.js')).status, 404);
+  assert.equal((await fetch(base + '/w/../../server.js')).status, 404);
+  assert.equal((await fetch(base + '/w/%2e%2e/%2e%2e/.env')).status, 404);
   assert.equal((await fetch(base + '/')).status, 200);
+  for (const [f, type] of [['world.js', 'text/javascript; charset=utf-8'], ['w/cup.glb', 'model/gltf-binary'], ['w/land.bin', 'application/octet-stream'], ['w/beach.jpg', 'image/jpeg']])
+    assert.equal((await fetch(base + '/' + f)).headers.get('content-type'), type);
 });

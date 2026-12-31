@@ -1,6 +1,6 @@
 # 정동진 온라인 해돋이
 
-2027년 1월 1일 오전 7시 39분에 맞춰 해가 뜨고, 참여자의 새해 소망이 모두의 화면에 떠오르는 1회성 웹앱입니다. 외부 패키지 없이 Node 20.11 이상에서 돌아갑니다.
+2027년 1월 1일 오전 7시 39분에 맞춰 해가 뜨고, 참여자의 새해 소망이 모두의 화면에 떠오르는 1회성 웹앱입니다. 서버는 외부 패키지 없이 Node 20.11 이상에서 돌아갑니다.
 
     ADMIN_TOKEN=긴암호 npm start    # http://localhost:3000
     npm test
@@ -18,4 +18,18 @@
 
 접속자 목록이 메모리에 있으므로 **인스턴스는 1개**로 띄워야 합니다. 요청이 없을 때 잠드는 요금제나 서버리스 환경은 맞지 않습니다. 영구 디스크가 없으면 재시작할 때 소망이 사라집니다.
 
-화면(`public/index.html`, `public/app.js`)은 `main`에 push하면 GitHub Pages에 올라가고, 소망 서버는 Railway에서 돌아갑니다. 서버 주소는 `public/app.js`의 `API`에 있습니다.
+화면은 `main`에 push하면 GitHub Pages에 올라가고, 소망 서버는 Railway에서 돌아갑니다. 서버 주소는 `src/main.js`와 `public/app.js`의 `API`에 있습니다.
+
+## 1:1 정동진
+
+`src/`의 three.js 코드를 고친 뒤에는 묶음 파일 `public/world.js`를 다시 만들어 함께 커밋합니다.
+
+    npm install && npm run build
+
+WebGL2를 쓸 수 없는 기기에서는 2D 화면(`public/app.js`)이 대신 나옵니다.
+
+- 실제 자료: 해안선, 지형 높이, 건물 위치와 바닥 모양, 철길, 도로. 1단위가 1m입니다.
+- 어림한 것: 건물 높이와 외벽, 나무와 사람의 위치, 모래시계 크기, 해의 크기와 높이.
+- 지어낸 것: 해변 카페, 거실, 술집.
+
+지도 자료 © [OpenStreetMap](https://www.openstreetmap.org/copyright) 기여자(ODbL). 고도 자료는 [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)입니다. 손, 배, 소나무, 사람 모델은 Higgsfield로 생성했습니다.
