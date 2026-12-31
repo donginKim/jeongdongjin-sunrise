@@ -168,6 +168,13 @@ function move(t, dt) {
   cam.rotation.set(pl.pitch + m * (Math.sin(t * .43) * .0022 + Math.sin(t * .91) * .001) + tilt, pl.yaw + (place === 'cafe' ? FACE : 0) + m * Math.sin(t * .31) * .0026, m * Math.sin(t * .27) * .0016 + Math.cos(bob * .5) * .0022 * walk, 'YXZ');
 }
 let tilt = 0;
+// 해 뜨는 쪽(방에서는 TV)을 가리키는 화살표. 이미 그쪽을 보고 있으면 흐려진다
+const way = $('way'), wayArrow = way.querySelector('svg'), wayText = way.querySelector('span'); let wayA = 0;
+function pointWay(dt) {
+  const room = place === 'home' || place === 'bar', to = place === 'beach' ? FACE : room ? Math.atan2(pl.x, pl.z + rooms[place].D / 2) : 0, r = wrap(to - pl.yaw), off = THREE.MathUtils.smoothstep(Math.abs(r), .3, .65);
+  wayA += (.22 + .5 * off - wayA) * Math.min(1, dt * 5); way.style.opacity = wayA.toFixed(3); wayArrow.style.transform = `perspective(160px) rotateX(48deg) rotateZ(${(-r * 57.2958).toFixed(1)}deg)`;
+  const s = room ? '해돋이 TV' : '해 뜨는 쪽'; if (wayText.textContent !== s) wayText.textContent = s; wayText.style.opacity = off.toFixed(2);
+}
 const look = (dx, dy) => { const k = 2.1 / cv.clientHeight; pl.yaw += dx * k; pl.pitch = clamp(pl.pitch + dy * k, -1.2, 1.2); lag.x = clamp(lag.x - dx * k * 1.5, -.6, .6); lag.y = clamp(lag.y + dy * k * 1.5, -.5, .5) };
 addEventListener('keydown', e => { if (/INPUT/.test(e.target.tagName) && e.target.type === 'text' || document.querySelector('dialog[open]')) return; if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { if (e.target.type === 'range' && e.code.startsWith('Arrow')) return; keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); hint(false) } });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear()); $('wish').addEventListener('focus', () => keys.clear());
@@ -216,7 +223,7 @@ function frame(ms) {
   const dt = Math.min(.08, (ms - last) / 1000 || .016); last = ms; T += dt;
   if (mode === 'play') { sim += dt * 70 / 60; if (sim >= 30) { sim = 30; setMode('scrub') } }
   const m = mode === 'live' ? (now() - RISE) / 60000 : sim; $('scrub').value = clamp(m, -40, 30); words(m); setTime(RISE + m * 60000, T); light(m);
-  move(T, dt); for (const f of W.tick) f(T, dt); moveSway(T); findSun(); lamps.forEach(l => l.step(T, dt)); const inn = place === 'home' || place === 'bar';
+  move(T, dt); pointWay(dt); for (const f of W.tick) f(T, dt); moveSway(T); findSun(); lamps.forEach(l => l.step(T, dt)); const inn = place === 'home' || place === 'bar';
   if (!inn) launch(dt); W.cafe.L.forEach((l, i) => l.intensity = (place === 'cafe' ? 1.5 : 1.1) + U.uNight.value * 3.2);
   let sc = world; if (inn) { const r = rooms[place]; sc = r.s; r.tv.glow(T); r.clock?.(459 + m); r.neon?.(T); if (!low || tvN++ % 2 === 0) broadcast(T, low ? dt * 2 : dt, m) } else follow(cam.position);
   renderer.clear(); renderer.render(sc, cam); moveHand(T, dt, walk); renderer.clearDepth(); renderer.render(handScene, handCam);
