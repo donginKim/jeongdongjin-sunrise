@@ -444,6 +444,20 @@ function setMode(v) {
   $('live').setAttribute('aria-pressed', v === 'live');
   $('play').setAttribute('aria-pressed', v === 'play');
 }
+// 해가 뜨면 새해 인사가 뜨고, 바닷가에서는 폭죽이 터진다
+let party = 0;
+const FIRE = ['255,90,60', '255,210,90', '255,122,192', '127,227,255', '165,139,255'], rnd = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7 + 7.3) * 43758.5453; return v - Math.floor(v) };
+function greet(m, dt) {
+  const up = m >= 0, live = mode === 'live'; $('hny').classList.toggle('on', up); party = up ? party + dt : 0;
+  if (!up || scene !== 'beach' || live && m > 60) return; const sec = live ? m * 60 : party, few = still || live && m > 10;
+  for (let j = 0; j < 5; j++) {
+    const at = sec - j * 1.04, n = Math.floor(at / 5.2), a = at - n * 5.2 - rnd(j, n) * .5; if (n < 0 || a < 0 || a > 4 || few && (j > 1 || rnd(n, j + 20) > .5)) continue;
+    const h = k => rnd(j * 13 + k, n + 1), side = (n + j) % 2 ? 1 : -1, x = W * (side > 0 ? .8 + .14 * h(1) : .12 + .22 * h(1)), y = H * (.2 + .14 * h(3)), R = Math.min(W, H) * (.1 + .05 * h(6)), c = FIRE[Math.floor(h(8) * 5)], b = a - 1.25;
+    if (b < 0) { const q = 1 - (1 - a / 1.25) ** 2, py = H * .56 + (y - H * .56) * q; g.strokeStyle = 'rgba(255,215,150,.8)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, py); g.lineTo(x, py + 16 * (1 - a / 1.25)); g.stroke(); continue }
+    const o = 1 - Math.exp(-2.5 * b), o0 = 1 - Math.exp(-2.5 * Math.max(0, b - .16)), al = Math.max(0, 1 - b / 2.5); g.strokeStyle = `rgba(${c},${al})`; g.lineWidth = 2; g.beginPath();
+    for (let i = 0; i < 54; i++) { const t = i * 2.39996, r = R * Math.sqrt((i + .5) / 54), dy = b * b * R * .1; g.moveTo(x + Math.cos(t) * r * o0, y + Math.sin(t) * r * o0 + dy); g.lineTo(x + Math.cos(t) * r * o, y + Math.sin(t) * r * o + dy) } g.stroke();
+  }
+}
 function frame(t) {
   const dt = Math.min(100, t - last); last = t;
   if (mode === 'play') {
@@ -452,7 +466,7 @@ function frame(t) {
   }
   const m = mode === 'live' ? (now() - RISE) / 60000 : sim;
   $('scrub').value = clamp(m, -40, 30);
-  draw(m, t, dt); words(m);
+  draw(m, t, dt); words(m); greet(m, dt / 1000);
   requestAnimationFrame(frame);
 }
 function size() {
