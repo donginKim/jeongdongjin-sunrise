@@ -55,6 +55,7 @@ header{pointer-events:none;background:linear-gradient(#0c0a1a99,#0c0a1a55 60%,#0
 small a{color:inherit}
 #load,#hint{position:absolute;left:50%;transform:translateX(-50%);margin:0;padding:10px 18px;border-radius:22px;background:#120f1ecc;text-align:center;width:max-content;max-width:88vw}
 #load{top:46%}#hint{top:30%;pointer-events:none}#hint[hidden],#load[hidden]{display:none}.mo{display:none}
+#face{position:absolute;top:14px;left:50%;transform:translateX(-50%)}@media(max-width:600px){#face{left:auto;right:16px;transform:none}.clean #face{top:66px}}
 #way{position:absolute;left:50%;top:13%;transform:translateX(-50%);display:grid;justify-items:center;gap:2px;pointer-events:none;opacity:0;font-size:13px;color:#ffe9cd;text-shadow:0 1px 6px #000a}#way svg{pointer-events:auto;cursor:pointer;overflow:visible;fill:#ffd9a0;stroke:#3a1a1066;stroke-width:1.500;stroke-linejoin:round;filter:drop-shadow(0 2px 5px #0006)}@media(max-width:600px){#way{top:20%}}
 #joy{display:none;position:absolute;left:18px;bottom:270px;width:104px;height:104px;border-radius:50%;background:#ffffff1c;border:2px solid #ffffff55;touch-action:none}
 #knob{position:absolute;left:29px;top:29px;width:42px;height:42px;border-radius:50%;background:#ffe3c2cc}
@@ -78,7 +79,7 @@ small a{color:inherit}
 <button id="live" aria-pressed="true">실시간</button>
 <button id="play" aria-pressed="false">1분 미리보기</button>
 <button id="sound" aria-pressed="false">파도 소리</button>
-<button type="button" id="face">해 보기</button><button id="bg">배경</button>
+<button id="bg">배경</button>
 <button id="open">소망 모두 보기</button>
 <button id="full">화면만 보기</button>
 <label for="scrub"><span>시간 조절</span><input aria-label="시간 조절" id="scrub" type="range" min="-40" max="30" step="0.1" value="-40"></label>
@@ -91,6 +92,7 @@ small a{color:inherit}
 </footer>
 <p id="load" role="status">정동진을 불러오는 중</p>
 <p id="hint" hidden><span class="pc">W A S D로 걷고, 화면을 끌어 둘러보세요. Shift를 누르면 달립니다.</span><span class="mo">왼쪽 동그라미로 걷고, 화면을 밀어 둘러보세요.</span></p>
+<button type="button" id="face">해 보기</button>
 <div id="way" aria-hidden="true"><svg viewBox="-20 -24 40 48" width="40" height="48"><path d="M0-21 16 3 5.500-1.500V20h-11V-1.500L-16 3Z"/></svg><span></span></div>
 <div id="joy" aria-hidden="true"><i id="knob"></i></div>
 <button id="back">메뉴 보기</button>

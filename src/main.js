@@ -28,7 +28,7 @@ function connect() {
   const es = new EventSource(API + '/api/stream'), on = (k, f) => es.addEventListener(k, e => { f(JSON.parse(e.data)); showList() });
   on('init', d => { offset = d.now - Date.now(); wishes = d.wishes; people(d.count) });
   on('wishes', d => { queue = [...queue, ...add(d)].slice(-40) });
-  on('remove', id => { wishes = wishes.filter(w => w.id !== id); queue = queue.filter(w => w.id !== id); lamps.forEach(l => { if (l.id === id) l.end() }); crawl = crawl.filter(c => c.id !== id) });
+  on('remove', id => { wishes = wishes.filter(w => w.id !== id); queue = queue.filter(w => w.id !== id); if (pend?.w.id === id) pend = null; lamps.forEach(l => { if (l.id === id) l.end() }); crawl = crawl.filter(c => c.id !== id) });
   on('count', people);
   es.onerror = () => { put('people', '소망 서버에 연결하고 있습니다'); if (es.readyState === 2) setTimeout(connect, 3000 + Math.random() * 5000) };
 }
@@ -90,7 +90,8 @@ function label(s) {
   x.fillStyle = 'rgba(38,14,12,.72)'; x.beginPath(); x.roundRect(2, 2, w - 4, h - 4, 26); x.fill(); x.fillStyle = '#ffeacb'; x.textAlign = 'center'; x.textBaseline = 'middle'; out.forEach((l, i) => x.fillText(l, w / 2, 17 + 58 * (i + .5) + 2));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return { t, w, h };
 }
-const lamps = []; let lampWait = 1;
+// 소망이 많아도 화면을 덮지 않게, 글씨는 한 번에 몇 개만 잠깐 보인다. 읽을 시간이 지나면 글씨는 사라지고 풍등만 작은 불빛으로 멀어진다
+const lamps = [], reading = () => lamps.filter(l => l.on && l.t < l.read + .7).length, readTime = () => queue.length > 6 ? 4 : queue.length ? 5.5 : 8; let lampWait = 1;
 // 해가 화면 어디에 있는지. 풍등과 글씨가 그 자리를 덮지 않게 한다
 const sunPx = new V3(), lampPx = () => clamp(cv.clientWidth * .021, 14.5, 19) / 44;
 function findSun() { cam.updateMatrixWorld(); sunPx.copy(U.uSun.value).multiplyScalar(1000).add(cam.position).project(cam); sunPx.x = (sunPx.x + 1) * cv.clientWidth / 2; sunPx.y = (1 - sunPx.y) * cv.clientHeight / 2; sunPx.on = U.uSun.value.y > -.03 && sunPx.z < 1 }
@@ -102,30 +103,39 @@ class Lamp {
     this.h = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); this.h.position.y = .5; this.h.renderOrder = 9;
     this.s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false })); this.s.renderOrder = 11; this.g.add(this.b, this.h, this.s); this.on = false; this.g.visible = false; world.add(this.g);
   }
-  start(w, p) { this.id = w.id; showing.add(w.id); const l = label(w.text); this.s.material.map?.dispose(); this.s.material.map = l.t; this.s.material.needsUpdate = true; this.l = l; this.p = p; this.t = 0; this.dim = 1; this.s.material.opacity = this.h.material.opacity = this.m.uniforms.uA.value = 0; this.life = 34 + Math.random() * 10; this.v = .62 + Math.random() * .3; this.f = Math.random() * 9; this.k = .95 + Math.random() * .35; this.on = this.g.visible = true }
+  start(w, p) { this.id = w.w.id; this.read = readTime(); this.txt = 1; this.life = this.read + 15 + Math.random() * 6; showing.add(this.id); const l = w.l; this.s.material.map?.dispose(); this.s.material.map = l.t; this.s.material.needsUpdate = true; this.l = l; this.p = p; this.t = 0; this.dim = 1; this.s.material.opacity = this.h.material.opacity = this.m.uniforms.uA.value = 0; this.v = .62 + Math.random() * .3; this.f = Math.random() * 9; this.k = .95 + Math.random() * .35; this.on = this.g.visible = true }
   gone() { // 그래도 해와 겹치면 비켜날 때까지 숨긴다
-    if (!sunPx.on) return false; const c = tmp.copy(this.p).project(cam), x = (c.x + 1) * cv.clientWidth / 2, y = (1 - c.y) * cv.clientHeight / 2, k = lampPx(), f = focal() / Math.max(9, cam.position.distanceTo(this.p)), hw = Math.max(this.l.w * k / 2, this.k * 1.1 * f);
-    return c.z < 1 && Math.abs(sunPx.x - x) < hw + 22 && sunPx.y > y - this.k * 2.2 * f - 22 && sunPx.y < y + this.k * .5 * f + this.l.h * k + 22;
+    if (!sunPx.on) return false; const c = tmp.copy(this.p).project(cam), x = (c.x + 1) * cv.clientWidth / 2, y = (1 - c.y) * cv.clientHeight / 2, k = lampPx(), f = focal() / Math.max(9, cam.position.distanceTo(this.p)), hw = Math.max(this.txt > .02 ? this.l.w * k / 2 : 0, this.k * 1.1 * f), lh = this.txt > .02 ? this.l.h * k : 0;
+    return c.z < 1 && Math.abs(sunPx.x - x) < hw + 22 && sunPx.y > y - this.k * 2.2 * f - 22 && sunPx.y < y + this.k * .5 * f + lh + 22;
   }
-  end() { this.on = this.g.visible = false; showing.delete(this.id) }
+  end() { this.on = this.g.visible = false; if (this.txt) showing.delete(this.id) }
   step(t, dt) {
     if (!this.on) return; this.t += dt; if (this.t > this.life) return this.end(); const p = this.p, f = this.f;
+    if (this.txt) { if (queue.length > 6) this.read = Math.min(this.read, Math.max(this.t, 4)); this.txt = clamp((this.read + .7 - this.t) / .7, 0, 1); if (!this.txt) showing.delete(this.id) }
+    else { const dx = p.x - cam.position.x, dz = p.z - cam.position.z, q = Math.hypot(dx, dz) || 1, sp = 7 * Math.min(1, (this.t - this.read) / 4) * dt; p.x += dx / q * sp; p.z += dz / q * sp; p.y += sp * .16 }
     // 해와 같은 방향으로 흘러오면 옆으로 비켜난다
-    if (sunPx.on && U.uSun.value.y < .5) { const dx = p.x - cam.position.x, dz = p.z - cam.position.z, az = Math.atan2(-dx, -dz), df = wrap(az - sunAz()), need = clearAng(this.l.w) * 1.25; if (Math.abs(df) < need) { const q = az + (df < 0 ? -1 : 1) * Math.min(.5 * dt, need - Math.abs(df)), r = Math.hypot(dx, dz); p.x = cam.position.x - Math.sin(q) * r; p.z = cam.position.z - Math.cos(q) * r } }
+    if (sunPx.on && U.uSun.value.y < .5) { const dx = p.x - cam.position.x, dz = p.z - cam.position.z, az = Math.atan2(-dx, -dz), df = wrap(az - sunAz()), need = clearAng(this.txt ? this.l.w : 40) * 1.25; if (Math.abs(df) < need) { const q = az + (df < 0 ? -1 : 1) * Math.min(.5 * dt, need - Math.abs(df)), r = Math.hypot(dx, dz); p.x = cam.position.x - Math.sin(q) * r; p.z = cam.position.z - Math.cos(q) * r } }
     p.y += this.v * dt * (1 + .35 * Math.sin(t * .5 + f)); p.x += (.13 + .16 * Math.sin(t * .23 + f)) * dt; p.z += (-.1 + .16 * Math.sin(t * .19 + f * 2)) * dt; this.g.position.copy(p);
     this.b.rotation.set(Math.sin(t * .9 + f) * .07, t * .12 + f, Math.sin(t * .7 + f * 2) * .08); const a = Math.min(1, this.t / 1.6, (this.life - this.t) / 5); this.m.uniforms.uA.value = a; this.b.scale.setScalar(this.k * 1.5); this.h.scale.setScalar(this.k * (6.2 + .4 * Math.sin(t * 7 + f))); this.h.position.y = .7; this.h.material.opacity = a * (.35 + .5 * U.uNight.value + .15);
     const d = Math.max(9, tmp.copy(p).sub(cam.position).length()), px = clamp(cv.clientWidth * .021, 14.5, 19) / 44, u = 2 * d * Math.tan(cam.fov * Math.PI / 360) / cv.clientHeight * px; this.s.scale.set(this.l.w * u, this.l.h * u, 1); this.s.position.y = -.35 - this.l.h * u * .5; 
-    const gone = this.gone(); this.dim = (this.dim ?? 1) + ((gone ? 0 : 1) - (this.dim ?? 1)) * Math.min(1, dt * 9); if (gone && this.t < .1) this.dim = 0; this.s.material.opacity = a * this.dim; this.m.uniforms.uA.value = a * this.dim; this.h.material.opacity *= this.dim;
+    const gone = this.gone(); this.dim = (this.dim ?? 1) + ((gone ? 0 : 1) - (this.dim ?? 1)) * Math.min(1, dt * 9); if (gone && this.t < .1) this.dim = 0; this.s.material.opacity = a * this.dim * this.txt; this.s.visible = this.txt > 0; this.m.uniforms.uA.value = a * this.dim; this.h.material.opacity *= this.dim;
   }
 }
-for (let i = 0; i < 9; i++) lamps.push(new Lamp());
+for (let i = 0; i < (low ? 12 : 20); i++) lamps.push(new Lamp());
+let pend = null; // 자리를 기다리는 소망
 function launch(dt) {
-  if ((lampWait -= dt) > 0) return; const l = lamps.find(l => !l.on); if (!l) { if (queue.length) { const o = lamps.reduce((a, b) => b.life - b.t < a.life - a.t ? b : a); o.t = Math.max(o.t, o.life - 3) } return } 
-  // 보고 있는 쪽 바다 위에서, 이미 떠 있는 풍등과 겹치지 않는 자리를 고른다
-  const yaw = clamp(((pl.yaw - FACE + 9.42478) % 6.28318) - 3.14159, -.1, .9) + FACE, wid = Math.min(.55, cam.aspect * .36); let best, bs = -1;
-  for (let i = 0; i < 24; i++) { const a = yaw + (Math.random() * 2 - 1) * wid, d = 24 + Math.random() * 16, p = new V3(cam.position.x - Math.sin(a) * d, Math.max(.6, land.ht(cam.position.x - Math.sin(a) * d, cam.position.z - Math.cos(a) * d) + .6) + (cam.aspect < 1 ? 3.6 : 1.2), cam.position.z - Math.cos(a) * d); let s = sunPx.on && U.uSun.value.y < .5 && Math.abs(wrap(a - sunAz())) < clearAng(cv.clientWidth < 600 ? 330 : 460) ? 0 : land.sd(p.x, p.z) > -2 ? 1 : 99; for (const o of lamps) if (o.on) { const b = Math.atan2(-(o.p.x - cam.position.x), -(o.p.z - cam.position.z)); s = Math.min(s, Math.abs(b - a) * 14 + Math.abs(o.p.y - p.y)) } if (s > bs) { bs = s; best = p } }
-  if (bs < (queue.length ? 2.2 : 3.4)) { lampWait = .5; return } const w = next(); if (!w) { lampWait = 1; return }
-  l.start(w, best); lampWait = queue.length ? 1.1 : 3.4 + Math.random() * 2.4;
+  if ((lampWait -= dt) > 0 || reading() >= (queue.length ? (cv.clientWidth < 600 ? 2 : 3) : 1)) return; const l = lamps.find(l => !l.on); if (!l) { if (queue.length) { const o = lamps.reduce((a, b) => b.life - b.t < a.life - a.t ? b : a); o.t = Math.max(o.t, o.life - 3) } return } 
+  if (!pend) { const w = next(); if (!w) { lampWait = 1; return } pend = { w, l: label(w.text) } }
+  // 보고 있는 쪽 바다 위에서, 해와 다른 글씨를 가리지 않는 자리를 고른다. 글씨의 실제 크기로 잰다
+  const yaw = clamp(wrap(pl.yaw - FACE), -.1, .9) + FACE, n = cv.clientWidth < 600, F = focal(), px = lampPx(), hw = pend.l.w * px / 2, lh = pend.l.h * px, wid = Math.max(.05, Math.min(.6, (cv.clientWidth / 2 - hw - 8) / F));
+  for (let i = 0; i < 40; i++) {
+    const a = yaw + (Math.random() * 2 - 1) * wid, d = 26 + Math.random() * 16, up = Math.random() * 5.5, x = cam.position.x - Math.sin(a) * d, z = cam.position.z - Math.cos(a) * d, p = new V3(x, Math.max(0, land.ht(x, z)) + (n ? 3 : 1.6) + up, z);
+    if (land.sd(x, z) > -2 && up < 4 || sunPx.on && U.uSun.value.y < .5 && Math.abs(wrap(a - sunAz())) < clearAng(pend.l.w) * 1.05) continue;
+    const e = (p.y - cam.position.y) / d * F;
+    if (lamps.some(o => { if (!o.on || !o.txt) return false; const ox = o.p.x - cam.position.x, oz = o.p.z - cam.position.z, od = Math.hypot(ox, oz), oe = (o.p.y - cam.position.y) / od * F, dx = Math.abs(wrap(Math.atan2(-ox, -oz) - a)) * F, up = e > oe; return dx < hw + o.l.w * px / 2 + 24 && Math.abs(e - oe) < (up ? lh : o.l.h * px) + 2.2 * F / (up ? od : d) + 34 })) continue;
+    l.start(pend, p); pend = null; lampWait = queue.length ? .7 : 5 + Math.random() * 3; return;
+  }
+  lampWait = .2;
 }
 
 // ---------- TV 방송: 바깥 정동진을 여러 카메라로 돌아가며 찍는다 ----------
@@ -216,7 +226,7 @@ function size() { const w = stage.clientWidth, h = stage.clientHeight; renderer.
 new ResizeObserver(size).observe(stage); new ResizeObserver(size).observe(document.querySelector('footer'));
 $('form').onsubmit = async e => {
   e.preventDefault(); const text = $('wish').value.trim(); if (!text) return put('msg', '소망을 적어 주세요'); $('send').disabled = true;
-  try { const r = await fetch(API + '/api/wishes', { method: 'POST', body: JSON.stringify({ text }) }), d = await r.json(); if (!r.ok) throw new Error(d.error); queue.unshift(...add([d])); lampWait = 0; showList(); $('wish').value = ''; put('msg', '소망을 띄웠습니다') }
+  try { const r = await fetch(API + '/api/wishes', { method: 'POST', body: JSON.stringify({ text }) }), d = await r.json(); if (!r.ok) throw new Error(d.error); if (pend) { queue.unshift(pend.w); pend = null } queue.unshift(...add([d])); lampWait = 0; lamps.forEach(l => { l.read = Math.min(l.read, l.t) }); showList(); $('wish').value = ''; put('msg', '소망을 띄웠습니다') }
   catch (x) { put('msg', x instanceof TypeError || x instanceof SyntaxError ? '연결이 끊겨 띄우지 못했습니다. 다시 눌러 주세요.' : x.message) } $('send').disabled = false;
 };
 $('open').onclick = () => { $('panel').showModal(); showList() }; $('close').onclick = () => $('panel').close();
