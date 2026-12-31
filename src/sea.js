@@ -93,7 +93,7 @@ void main(){
  float s2=.0035+.012*exp(-D*.01);float c2=max(dot(N,H),0.);c2*=c2;
  float sp=exp((c2-1.)/(max(c2,1e-3)*s2))*uSunUp;
  float gl=pow(texture2D(uN,p/5.3+vec2(T*.09,-T*.07)).r*texture2D(uN,p/2.1-vec2(T*.05,T*.08)).g*3.6,3.);
- vec3 sc=mix(vec3(1.,.36,.14),vec3(1.,.74,.42),uSunUp);
+ vec3 sc=mix(vec3(1.,.36,.14),vec3(1.,.74,.42),uSunUp);sc=mix(sc,vec3(1.,.97,.9),uDay);
  c+=sc*sp*(.75+min(gl,3.)*exp(-D*.004))*1.25;
  // 거품: 부서지는 물마루, 뒤에 남는 레이스 무늬, 모래 끝 물띠
  float b=brk(l.y,p)*smoothstep(34.,4.,-l.y);

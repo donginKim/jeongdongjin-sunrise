@@ -7,19 +7,33 @@ const KEYS = [
   [-8, '294480', '8d6088', 'f58a52', '6d5064', '182444', 0],
   [2, '305898', 'bb7a88', 'ffa856', '8a5d62', '1b3156', 0],
   [14, '356aa8', 'b79aa0', 'ffc884', '7c7476', '1d4468', 0],
-  [35, '3272ae', '7fa6c8', 'f2d9b4', '55829c', '1a4e74', 0]
+  [35, '3272ae', '7fa6c8', 'f2d9b4', '55829c', '1a4e74', 0],
+  [85, '2f74bd', '78add8', 'cfe0ea', '4a8fae', '145a86', 0],
+  [165, '2a6fbe', '6fabdf', 'c4dcec', '3f8fb2', '105684', 0]
 ];
 const COL = KEYS.map(k => k.slice(1, 6).map(h => new THREE.Color('#' + h)));
 const clamp = THREE.MathUtils.clamp;
 export const U = {
   uT: { value: 0 }, uTop: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHor: { value: new THREE.Color() },
   uNear: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uStar: { value: 1 }, uDawn: { value: 0 },
-  uNight: { value: 1 }, uSun: { value: new THREE.Vector3(0, -1, 0) }, uSunUp: { value: 0 }, uLand: { value: null }
+  uNight: { value: 1 }, uSun: { value: new THREE.Vector3(0, -1, 0) }, uSunUp: { value: 0 }, uDay: { value: 0 }, uLand: { value: null }
 };
-const RISE_AZ = 119; // 위도 37.69도, 1월 1일 해가 뜨는 방위
-export function setTime(m, t) {
+const LAT = 37.689, LON = 129.0345, rad = Math.PI / 180;
+// 그 시각 정동진에서 보이는 해의 실제 높이와 방위(도). 대기 굴절까지 더한다
+export function sunAt(ms) {
+  const n = ms / 864e5 + 2440587.5 - 2451545, g = (357.529 + .98560028 * n) * rad, L = 280.459 + .98564736 * n;
+  const l = (L + 1.915 * Math.sin(g) + .02 * Math.sin(2 * g)) * rad, e = (23.439 - 3.6e-7 * n) * rad;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)), dec = Math.asin(Math.sin(e) * Math.sin(l));
+  const H = (280.46062 + 360.98564737 * n + LON) * rad - ra, p = LAT * rad;
+  const a = Math.asin(Math.sin(p) * Math.sin(dec) + Math.cos(p) * Math.cos(dec) * Math.cos(H)) / rad;
+  const az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(p) - Math.sin(p) * Math.cos(H)) / rad;
+  const b = Math.max(a, -1), bend = 1.02 / Math.tan((b + 10.3 / (b + 5.11)) * rad) / 60 * clamp((a + 5) / 4, 0, 1);
+  return { alt: a + bend, az: (az + 360) % 360 };
+}
+export function setTime(ms, t) {
   U.uT.value = t;
-  const k = clamp(m, -90, 35);
+  const { alt, az } = sunAt(ms), m = (alt + .27) / .173; // 하늘빛은 해의 높이로 정한다. m은 해돋이 때의 1분에 해당한다
+  const k = clamp(m, KEYS[0][0], KEYS.at(-1)[0]);
   let i = 0;
   while (i < KEYS.length - 2 && KEYS[i + 1][0] < k) i++;
   const f = (k - KEYS[i][0]) / (KEYS[i + 1][0] - KEYS[i][0]);
@@ -27,9 +41,10 @@ export function setTime(m, t) {
   U.uStar.value = KEYS[i][6] + (KEYS[i + 1][6] - KEYS[i][6]) * f;
   U.uDawn.value = clamp((m + 42) / 42, 0, 1);
   U.uNight.value = 1 - clamp((m + 28) / 34, 0, 1);
-  // 해가 지나가는 길: 떠오르는 속도의 비율은 실제와 같고, 해의 크기와 높이는 보기 좋게 키웠다
-  const s = clamp(m, -90, 45), alt = THREE.MathUtils.degToRad(-.85 + .3 * s), az = THREE.MathUtils.degToRad(RISE_AZ + .153 * s);
-  U.uSun.value.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt));
+  U.uDay.value = THREE.MathUtils.smoothstep(alt, 4, 17);
+  // 방위와 높이는 실제 값이다. 해를 2배쯤 크게 그리므로, 수평선에 닿는 순간이 맞도록 그만큼만 낮춘다
+  const h = (alt - .33 * (1 - THREE.MathUtils.smoothstep(alt, 0, 5))) * rad, z = az * rad;
+  U.uSun.value.set(Math.sin(z) * Math.cos(h), Math.sin(h), -Math.cos(z) * Math.cos(h));
   U.uSunUp.value = clamp((m + .5) / 9, 0, 1);
 }
 export const NOISE = /* glsl */`
@@ -39,7 +54,7 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;a*=.5;}return s;}
 `;
 export const SKY = /* glsl */`
-uniform float uT,uStar,uDawn,uNight,uSunUp;uniform vec3 uTop,uMid,uHor,uNear,uDeep,uSun;
+uniform float uT,uStar,uDawn,uNight,uSunUp,uDay;uniform vec3 uTop,uMid,uHor,uNear,uDeep,uSun;
 vec3 skyBase(vec3 d){
  float h=max(d.y,0.);
  vec3 c=mix(uHor,uMid,smoothstep(0.,.24,h));c=mix(c,uTop,smoothstep(.1,.56,h));
@@ -47,7 +62,7 @@ vec3 skyBase(vec3 d){
  vec3 far=mix(uMid,uTop,.45+.4*smoothstep(0.,.5,h));
  c=mix(far,c,mix(1.,smoothstep(.05,.95,s),uDawn*.85));
  float g=max(dot(d,normalize(vec3(uSun.x,max(uSun.y,.004),uSun.z))),0.);
- vec3 w=mix(vec3(1.,.28,.12),vec3(1.,.62,.28),uSunUp);
+ vec3 w=mix(vec3(1.,.28,.12),vec3(1.,.62,.28),uSunUp);w=mix(w,vec3(.75,.78,.72),uDay);
  c+=w*uDawn*(pow(g,5.)*.13+pow(g,40.)*.22+pow(g,420.)*.5*(.25+.75*uSunUp));
  return c;}
 `;
@@ -66,8 +81,8 @@ void main(){
   c+=vec3(.9,.95,1.)*step(.86,r)*smoothstep(.13*r,0.,length(o))*tw*uStar*smoothstep(0.,.25,d.y)*1.3;}
  // 해
  float a=acos(clamp(dot(d,uSun),-1.,1.));
- vec3 sc=mix(vec3(1.25,.2,.05),vec3(1.9,1.35,.7),uSunUp);
- float disc=smoothstep(.0152,.0143,a);
+ vec3 sc=mix(vec3(1.25,.2,.05),vec3(1.9,1.35,.7),uSunUp);sc=mix(sc,vec3(2.2,2.1,1.9),uDay);
+ float disc=smoothstep(.0109,.0101,a);
  // 두 겹의 구름이 서로 다른 속도로 흐른다
  if(d.y>.004){
   vec2 p=d.xz/(d.y+.09);
@@ -76,7 +91,7 @@ void main(){
   float to=max(dot(d,normalize(uSun+vec3(0,.03,0))),0.);
   float n3=fbm(p*vec2(.55,1.5)+vec2(uT*.006,uT*.002)+normalize(uSun.xz)*.16);
   float lit=clamp((n-n3)*2.6+.45,0.,1.);
-  vec3 dk=mix(uTop*.75,uMid*.62,.55),br=mix(uHor*1.05,vec3(1.,.55,.36),.35)*(.45+.75*pow(to,3.));
+  vec3 dk=mix(uTop*.75,uMid*.62,.55),br=mix(uHor*1.05,mix(vec3(1.,.55,.36),vec3(1.),uDay),.35)*(.45+.75*pow(to,3.));
   vec3 cc=mix(dk,br+dk*.3,lit*uDawn);
   c=mix(c,cc,cv*.8);disc*=1.-cv*.55;}
  c=mix(c,sc,disc*step(0.,d.y));

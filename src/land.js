@@ -304,16 +304,30 @@ export function buildWorld(L, glb, low) {
   };
 
   // 해돋이를 보러 온 사람들
-  let mg, mm; glb.man.updateMatrixWorld(true); glb.man.traverse(o => { if (o.isMesh) { mg = flat(o); mm = o.material.clone() } });
-  mg.computeBoundingBox(); const bb = mg.boundingBox, mh = bb.max.y - bb.min.y; mg.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); mm.metalness = 0;
-  mm.onBeforeCompile = sh => { sh.uniforms.uT = U.uT; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
- {float f=instanceMatrix[3].x*1.7+instanceMatrix[3].z;float b=transformed.y;b*=b;
- transformed.x+=b*(sin(uT*.61+f)*.010+sin(uT*.23+f*2.)*.016);transformed.z+=b*sin(uT*.47+f*1.3)*.011;
- transformed.xz*=1.+.006*sin(uT*1.5+f)*smoothstep(.7,1.2,transformed.y);
- float hd=smoothstep(1.5,1.62,transformed.y);float a=hd*(sin(uT*.19+f)*.35+sin(uT*.43+f*3.)*.15);transformed.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*transformed.xz;}`) };
-  const folk = [[212, 16.5], [213.4, 17.7], [224, 28], [225.6, 29.2], [240, 46], [150, -62], [136, -80], [137.5, -79], [118, -104], [262, 66], [208, 19], [262, 78]].filter(([x, z]) => L.sd(x, z) > 6), pe = new THREE.InstancedMesh(mg, mm, folk.length);
-  const TI = ['#ffffff', '#ffb0a0', '#c8c0ff', '#ffe6a0', '#b0d8ff', '#ffffff', '#e0b0c0'];
-  folk.forEach(([x, z], i) => { const k = 1.55 + R() * .28; d0.position.set(x, L.ht(x, z) - .03, z); d0.rotation.set(0, FACE + (R() - .5) * .7, 0); d0.scale.setScalar(k / mh); d0.updateMatrix(); pe.setMatrixAt(i, d0.matrix); pe.setColorAt(i, tc.set(TI[i % TI.length])) }); pe.castShadow = pe.receiveShadow = true; root.add(pe);
+  // 해돋이를 보러 온 사람들: [모델, 키(가장 높은 곳, m), 모델이 보는 방향 보정, 자리와 색]
+  const CROWD = [
+    ['couple', 1.8, Math.PI, [[212.4, 16.2], [150, -62, '#cfe0ff']]],
+    ['family', 2.3, Math.PI + .6, [[221.5, 25.5], [262, 70, '#d8ffe0']]],
+    ['elders', 1.68, Math.PI + .4, [[208.6, 20.8], [137, -80, '#ffe6d0']]],
+    // 혼자 온 사람은 외투와 모자를 저마다 다른 색으로 칠한다
+    ['man', 1.72, Math.PI, [[217.2, 18.6, '#b3262b', .96], [229.5, 35, '#d9a21b', 1.04], [231.2, 36.4, '#7b4fa0', .91], [240, 47, '#e9e4d8', 1.02], [172, -36, '#2f6b45', .94], [118, -104, '#d9668a', .92], [199, 13, '#4a6fb0', 1.03]]]
+  ];
+  for (const [k, tall, fix, at] of CROWD) {
+    let mg, mm; glb[k].updateMatrixWorld(true); glb[k].traverse(o => { if (o.isMesh) { mg = flat(o); mm = o.material.clone() } });
+    mg.computeBoundingBox(); const bb = mg.boundingBox, mh = bb.max.y - bb.min.y; mg.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); mg.rotateY(fix); mg.scale(tall / mh, tall / mh, tall / mh); mm.metalness = 0;
+    mm.onBeforeCompile = sh => { sh.uniforms.uT = U.uT; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
+ {float f=instanceMatrix[3].x*1.7+instanceMatrix[3].z;float b=transformed.y;b*=b;float w=transformed.x*.9; // 같이 선 사람도 서로 조금 다르게 흔들린다
+ transformed.x+=b*(sin(uT*.61+f+w)*.008+sin(uT*.23+f*2.)*.012);transformed.z+=b*sin(uT*.47+f*1.3+w*2.)*.011;
+ transformed.y*=1.+.004*sin(uT*1.5+f+w*3.);}`);
+      if (k === 'man') { sh.vertexShader = sh.vertexShader.replace('uniform float uT;', 'uniform float uT;varying float vH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvH=position.y;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH;').replace('#include <color_fragment>', `
+ {vec3 c=diffuseColor.rgb;float l=dot(c,vec3(.3,.6,.1));float coat=smoothstep(.42,.5,vH)*(1.-smoothstep(1.42,1.48,vH))*(1.-smoothstep(.07,.16,l));
+ float hat=smoothstep(1.52,1.56,vH)*smoothstep(.12,.3,l);
+ diffuseColor.rgb=mix(c,vColor.rgb*clamp(l*30.,.45,1.3),coat);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vColor.brg,vec3(.8),.25)*l*1.5,hat);}`) } };
+    mm.customProgramCacheKey = () => 'crowd-' + k;
+    const spot = at.filter(([x, z]) => L.sd(x, z) > 5), pe = new THREE.InstancedMesh(mg, mm, spot.length);
+    spot.forEach(([x, z, c, big = 1], i) => { d0.position.set(x, L.ht(x, z) - .03, z); d0.rotation.set(0, FACE + (R() - .5) * .4, 0); d0.scale.setScalar(big * (.98 + R() * .04)); d0.updateMatrix(); pe.setMatrixAt(i, d0.matrix); pe.setColorAt(i, tc.set(c || '#ffffff')); solids.push([[x - .5, z - .5], [x + .5, z - .5], [x + .5, z + .5], [x - .5, z + .5]]) });
+    pe.castShadow = pe.receiveShadow = true; pe.name = k; root.add(pe);
+  }
 
   // 가로등
   const lp = []; for (const r of L.map.road) if (!/path/.test(r.k)) for (const [x, z] of resample(pts(r.p), 34)) if (L.sd(x, z) > 12 && L.sd(x, z) < 130 && Math.hypot(x - 200, z) < 520 && !lp.some(p => Math.hypot(p[0] - x, p[1] - z) < 26)) lp.push([x + 2.2, z + 1.4]);
