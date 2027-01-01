@@ -2,10 +2,10 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>정동진 온라인 해돋이</title>
-<meta name="description" content="2027년 1월 1일 오전 7시 39분, 정동진 해돋이를 온라인에서 함께 보고 새해 소망을 띄워 보세요.">
-<meta property="og:title" content="정동진 온라인 해돋이">
-<meta property="og:description" content="2027년 1월 1일 오전 7시 39분, 함께 해돋이를 보고 새해 소망을 띄워 보세요.">
+<title>정동진 온라인 해넘이</title>
+<meta name="description" content="2027년 1월 1일 오후 5시 16분, 정동진의 새해 첫 해넘이를 온라인에서 함께 보고 새해 소망을 띄워 보세요.">
+<meta property="og:title" content="정동진 온라인 해넘이">
+<meta property="og:description" content="2027년 1월 1일 오후 5시 16분, 함께 새해 첫 해넘이를 보고 새해 소망을 띄워 보세요.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=Gowun+Dodum&display=swap">
 <style>
@@ -89,9 +89,9 @@ footer.open #tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}foot
 </head>
 <body>
 <main id="stage">
-<canvas id="sky" role="img" aria-label="정동진 바다 위로 해가 떠오르는 풍경"></canvas>
+<canvas id="sky" role="img" aria-label="정동진 모래시계 너머로 해가 지는 풍경"></canvas>
 <header>
-<h1>정동진 온라인 해돋이</h1>
+<h1>정동진 온라인 해넘이</h1>
 <p id="count"></p>
 <p id="note" aria-live="polite"></p>
 <p id="people"></p>
@@ -105,13 +105,13 @@ footer.open #tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}foot
 <button id="bg">배경</button>
 <button id="open">소망 모두 보기</button>
 <button id="full">화면만 보기</button>
-<label for="scrub"><span>시간 조절</span><input aria-label="시간 조절" id="scrub" type="range" min="-40" max="30" step="0.1" value="-40"></label>
+<label for="scrub"><span>시간 조절</span><input aria-label="시간 조절" id="scrub" type="range" min="-50" max="30" step="0.1" value="-50"></label>
 </div>
 <div class="row">
 <form id="form"><input id="wish" type="text" maxlength="40" autocomplete="off" aria-label="새해 소망이나 인사말" placeholder="새해 소망이나 인사말"><button id="send">띄우기</button></form>
 </div>
 <p id="msg" role="status"></p>
-<small id="about">그림으로 만든 해돋이이며 실제 현장 영상이 아닙니다. 지형과 건물 위치는 실제 자료를 썼습니다(지도 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자, 고도 <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a>, 날씨 <a href="https://open-meteo.com/">Open-Meteo</a>). 띄운 소망은 모두에게 공개됩니다. <span style="white-space:nowrap">문의 <a class="mail"></a></span></small>
+<small id="about">그림으로 만든 해넘이이며 실제 현장 영상이 아닙니다. 먼 산을 그리지 않아, 실제 해변에서는 해가 더 일찍 산에 가려집니다. 지형과 건물 위치는 실제 자료를 썼습니다(지도 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자, 고도 <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a>, 날씨 <a href="https://open-meteo.com/">Open-Meteo</a>). 띄운 소망은 모두에게 공개됩니다. <span style="white-space:nowrap">문의 <a class="mail"></a></span></small>
 <small id="cred">실제 영상이 아닌 그림입니다. 지도 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, 날씨 <a href="https://open-meteo.com/">Open-Meteo</a><br>문의 <a class="mail"></a></small>
 </footer>
 <p id="load" role="status">정동진을 불러오는 중</p>

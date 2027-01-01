@@ -16,6 +16,8 @@ export const box = (w, h, d, m, x = 0, y = 0, z = 0) => {
 export async function loadLand(base) {
   const [bin, map] = await Promise.all([fetch(base + 'land.bin').then(r => r.arrayBuffer()), fetch(base + 'map.json').then(r => r.json())]);
   const { w, h, s, x0, z0 } = map, H = new Int16Array(bin, 0, w * h), D = new Int8Array(bin, w * h * 2, w * h);
+  // 처음 서는 자리는 앞 건물 너머로 해가 지평선까지 보이도록 3m쯤 돋운 모래 언덕이다(실제 지형에는 없다)
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const d = Math.hypot(x0 + i * s - SPOT[0], z0 + j * s - SPOT[1]); if (d < 24) H[j * w + i] += 50 * 3.4 * (1 - THREE.MathUtils.smoothstep(d, 5, 24)) }
   const at = (A, k) => (x, z) => {
     const u = clamp((x - x0) / s, 0, w - 1.001), v = clamp((z - z0) / s, 0, h - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, p = j * w + i;
     return ((A[p] * (1 - a) + A[p + 1] * a) * (1 - b) + (A[p + w] * (1 - a) + A[p + w + 1] * a) * b) * k;
@@ -252,20 +254,22 @@ function train() { // 실제 전동차처럼 앞이 뾰족한 6량 열차
 }
 
 // 함께 보고 있는 사람 수만큼 해변에 서는 하얀 모형. 자리는 모든 화면에서 같고, 시작 자리 가까이부터 채운다
+// 처음 서는 자리를 기준으로 한 위치. 바다를 볼 때 쓰던 배치를 해 지는 쪽으로 121도 돌린다
+function near(x, z) { const a = THREE.MathUtils.degToRad(121), c = Math.cos(a), s = Math.sin(a); return [SPOT[0] + x * c - z * s, SPOT[1] + x * s + z * c] }
 function guests(L, root, tick, taken, max) {
   const part = (g, x, y, z, rz = 0, sz = 1) => { g.scale(1, 1, sz); g.rotateZ(rz); g.translate(x, y, z); return g };
   const geo = mergeGeometries([
     ...[-1, 1].flatMap(s => [part(new THREE.CapsuleGeometry(.075, .66, 3, 9), s * .095, .405, 0), part(new THREE.CapsuleGeometry(.048, .5, 3, 8), s * .262, 1.09, 0, s * .1)]),
     part(new THREE.CapsuleGeometry(.175, .36, 4, 12), 0, 1.09, 0, 0, .68), part(new THREE.CylinderGeometry(.05, .055, .12, 9), 0, 1.46, 0), part(new THREE.SphereGeometry(.115, 14, 11), 0, 1.6, 0)]);
-  const m = new THREE.MeshStandardMaterial({ color: '#fbfaf7', roughness: .62 }), me = new THREE.InstancedMesh(geo, m, max), R = rng(2027), at = [], o = new THREE.Object3D(), S = [203, 3];
+  const m = new THREE.MeshStandardMaterial({ color: '#fbfaf7', roughness: .62 }), me = new THREE.InstancedMesh(geo, m, max), R = rng(2027), at = [], o = new THREE.Object3D(), S = SPOT;
   m.onBeforeCompile = sh => { sh.uniforms.uT = U.uT; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
  {float f=instanceMatrix[3].x*2.3+instanceMatrix[3].z*1.7;float b=transformed.y*transformed.y;transformed.x+=b*(sin(uT*.57+f)*.009+sin(uT*.21+f*2.)*.012);transformed.z+=b*sin(uT*.43+f*1.3)*.010;}`) }; m.customProgramCacheKey = () => 'guests';
-  const turn = (dx, dz) => { const a = Math.atan2(-dx, -dz) - FACE; return Math.atan2(Math.sin(a), Math.cos(a)) }, land = Math.sign(turn(217.2 - S[0], 18.6 - S[1])); // 시작 자리에서 해변이 이어지는 쪽
+  const C = near(6, 8), turn = (dx, dz) => { const a = Math.atan2(-dx, -dz) - FACE; return Math.atan2(Math.sin(a), Math.cos(a)) }, land = Math.sign(turn(...near(14.2, 15.6).map((v, i) => v - S[i]))); // 시작 자리에서 해변이 이어지는 쪽
   for (let k = 0; at.length < max && k < 60000; k++) {
-    const r = 5 + Math.sqrt(at.length) * 3.6 + k * .0012, a = R() * 6.283, q = Math.sqrt(R()) * r, x = 209 + Math.cos(a) * q, z = 11 + Math.sin(a) * q, d = L.sd(x, z), dx = x - S[0], dz = z - S[1], l = Math.hypot(dx, dz);
+    const r = 5 + Math.sqrt(at.length) * 3.6 + k * .0012, a = R() * 6.283, q = Math.sqrt(R()) * r, x = C[0] + Math.cos(a) * q, z = C[1] + Math.sin(a) * q, d = L.sd(x, z), dx = x - S[0], dz = z - S[1], l = Math.hypot(dx, dz);
     const side = turn(dx, dz), off = Math.abs(side);
     if (at.length < 8 && k < 20000 && (side * land < 0 || off < .2 || off > .4 || l < 11 || l > 30)) continue; // 처음 여덟 명은 폭이 좁은 휴대폰 첫 화면에서도 보이는 자리에
-    if (d < 6 || d > 60 || l < 3 || off < .2 && l < 60 || Math.hypot(x - 180, z + 12) < 9 || at.some(p => Math.hypot(p.x - x, p.z - z) < 1.25)) continue; // 물, 시작 자리, 해를 가리는 길, 카페는 비운다
+    if (d < 6 || d > 110 || l < 3 || off < .2 && l < 60 || Math.hypot(x - CAFE.x, z - CAFE.z) < 9 || at.some(p => Math.hypot(p.x - x, p.z - z) < 1.25)) continue; // 물, 시작 자리, 해를 가리는 길, 카페는 비운다
     if (taken.some(P => { const c = P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length], [0, 0]), w = Math.max(...P.map(p => Math.hypot(p[0] - c[0], p[1] - c[1]))); return Math.hypot(c[0] - x, c[1] - z) < w + .7 })) continue;
     at.push({ x, z, y: L.ht(x, z) - .02, a: FACE + (R() - .5) * .5, s: .9 + R() * .17, v: 0 });
   }
@@ -298,7 +302,8 @@ export function buildWorld(L, glb, low) {
   }
 
   // 밀레니엄 모래시계
-  { const g = new THREE.Group(), x = 303, z = 215, st = mat('#29303a', .35, { metalness: .7 }), r = 4.03; g.position.set(x, L.ht(x, z), z); g.rotation.y = .7;
+  { const g = new THREE.Group(), x = 303, z = 215, st = mat('#29303a', .35, { metalness: .7 }), r = 4.03; g.position.set(x, L.ht(x, z), z); g.rotation.y = 2.6; // 시작 자리에서 둥근 앞면이 보이게
+   
     for (const s of [-1.5, 1.5]) { const t = new THREE.Mesh(new THREE.TorusGeometry(r, .22, 12, 64), st); t.position.set(0, r + .5, s); t.castShadow = true; g.add(t) }
     const gl = new THREE.Mesh(new THREE.CylinderGeometry(r - .15, r - .15, 2.9, 48, 1, true), both(mat('#a9c4cc', .08, { transparent: true, opacity: .28, metalness: .2 }))); gl.rotation.x = Math.PI / 2; gl.position.y = r + .5; g.add(gl);
     const sand = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 2.3, 40, 1, false, Math.PI * .5 - 1.05, 2.1), both(mat('#d9a35a', .95))); sand.rotation.x = Math.PI / 2; sand.position.y = r + .5; g.add(sand);
@@ -315,15 +320,19 @@ export function buildWorld(L, glb, low) {
  transformed.x+=b*(sin(uT*.9+f)*.012+sin(uT*2.3+f*2.+transformed.z*4.)*.007+sin(uT*.37+f)*.014);transformed.z+=b*(sin(uT*1.7+f+transformed.x*5.)*.008);}`) };
   const nearT = [[108, -128, 7], [62, -165, 8], [41, -178, 6.5], [130, -90, 7.5], [142, -72, 6], [70, -148, 5.5], [140, -44, 7], [196, 34, 6.5], [212, 44, 7.5], [203, 27, 5.8]]; for (const [x, z] of nearT) solids.push([[x - .35, z - .35], [x + .35, z - .35], [x + .35, z + .35], [x - .35, z + .35]]);
   for (let i = 0; i < 26; i++) nearT.push([262 + R() * 120, 160 + R() * 60, 5 + R() * 4]);
-  for (const [x, z, h] of nearT) if (L.sd(x, z) > 16) trees.push([x, z, h]);
+  const open = (x, z) => { const dx = x - SPOT[0], dz = z - SPOT[1]; return Math.abs(Math.atan2(Math.sin(Math.atan2(-dx, -dz) - FACE), Math.cos(Math.atan2(-dx, -dz) - FACE))) > .3 && Math.hypot(x - CAFE.x, z - CAFE.z) > 16 && Math.hypot(dx, dz) > 8 }; // 해와 카페 앞은 비운다
+  for (const [x, z, h] of nearT) if (L.sd(x, z) > 16 && open(x, z)) trees.push([x, z, h]);
   trees.push([-196, -318, 7]);
   const im = new THREE.InstancedMesh(pg, pm, trees.length); im.castShadow = im.receiveShadow = true;
   trees.forEach(([x, z, h], i) => { d0.position.set(x, L.ht(x, z) - .1, z); d0.rotation.set(0, R() * 6.28, 0); d0.scale.setScalar(h / ph); d0.updateMatrix(); im.setMatrixAt(i, d0.matrix) }); root.add(im);
+  // 해가 지나가는 길에는 나무를 심지 않아, 지는 순간까지 해가 보이게 한다
+  const inSun = (x, z, h) => [SPOT, [CAFE.x, CAFE.z]].some(([a, b]) => { const dx = x - a, dz = z - b, az = (Math.atan2(dx, -dz) / Math.PI * 180 + 360) % 360; return az > 233 && az < 245 && (h + 11 - 9) / Math.hypot(dx, dz) > .003 });
   const far = [], n = low ? 5000 : 11000;
   for (let i = 0; far.length < n && i < n * 14; i++) {
     const x = -1090 + R() * 2380, z = -1140 + R() * 2580, h = L.ht(x, z), s = L.sd(x, z); if (h < 9 || s < 14) continue;
     const c = Math.sin(x * .011 + 2) * Math.cos(z * .013) + Math.sin(x * .031) * .4; if (h < 24 && c < .1) continue;
     if (Math.hypot(x - 820, z - 640) < 150 || (x > 600 && x < 960 && z > 450 && z < 800 && R() < .8)) continue;
+    if (inSun(x, z, h)) continue;
     far.push([x, z, h]);
   }
   const quad = mergeGeometries([0, Math.PI / 2].map(a => { const g = new THREE.PlaneGeometry(1, 1); g.translate(0, .5, 0); g.rotateY(a); const N = g.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, 0, 1, 0); return g }));
@@ -336,14 +345,13 @@ export function buildWorld(L, glb, low) {
     renderer.setClearColor('#26351c', 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(s, cam); renderer.setRenderTarget(null); renderer.setClearColor(cc, o); bm.map = rt.texture; bm.needsUpdate = true;
   };
 
-  // 해돋이를 보러 온 사람들
-  // 해돋이를 보러 온 사람들: [모델, 키(가장 높은 곳, m), 모델이 보는 방향 보정, 자리와 색]
+  // 해넘이를 보러 온 사람들: [모델, 키(가장 높은 곳, m), 모델이 보는 방향 보정, 자리와 색]
   const CROWD = [
-    ['couple', 1.8, Math.PI, [[212.4, 16.2], [150, -62, '#cfe0ff']]],
-    ['family', 2.3, Math.PI + .6, [[221.5, 25.5], [262, 70, '#d8ffe0']]],
-    ['elders', 1.68, Math.PI + .4, [[208.6, 20.8], [137, -80, '#ffe6d0']]],
+    ['couple', 1.8, Math.PI, [near(9.4, 13.2), [150, -62, '#cfe0ff']]],
+    ['family', 2.3, Math.PI + .6, [near(18.5, 22.5), [262, 70, '#d8ffe0']]],
+    ['elders', 1.68, Math.PI + .4, [near(5.6, 17.8), [137, -80, '#ffe6d0']]],
     // 혼자 온 사람은 외투와 모자를 저마다 다른 색으로 칠한다
-    ['man', 1.72, Math.PI, [[217.2, 18.6, '#b3262b', .96], [229.5, 35, '#d9a21b', 1.04], [231.2, 36.4, '#7b4fa0', .91], [240, 47, '#e9e4d8', 1.02], [172, -36, '#2f6b45', .94], [118, -104, '#d9668a', .92], [199, 13, '#4a6fb0', 1.03]]]
+    ['man', 1.72, Math.PI, [[...near(14.2, 15.6), '#b3262b', .96], [...near(26.5, 32), '#d9a21b', 1.04], [...near(28.2, 33.4), '#7b4fa0', .91], [...near(37, 44), '#e9e4d8', 1.02], [172, -36, '#2f6b45', .94], [118, -104, '#d9668a', .92], [...near(-4, 10), '#4a6fb0', 1.03]]]
   ];
   for (const [k, tall, fix, at] of CROWD) {
     let mg, mm; glb[k].updateMatrixWorld(true); glb[k].traverse(o => { if (o.isMesh) { mg = flat(o); mm = o.material.clone() } });
@@ -389,7 +397,8 @@ export function buildWorld(L, glb, low) {
   });
   return { root, tick, solids, bake, station: st, train: T, guests: guests(L, root, tick, solids, low ? 120 : 300) };
 }
-export const FACE = -THREE.MathUtils.degToRad(119); // 해 쪽을 보는 각도
+export const FACE = -THREE.MathUtils.degToRad(240); // 해 쪽(서남서)을 보는 각도
+export const SPOT = [337, 184], CAFE = { x: 302, z: 130 }; // 처음 서는 자리와 카페 자리
 
 export function lights(p, color, size) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));

@@ -1,8 +1,9 @@
-// 해가 뜨는 순간부터 바다 위에서 터지는 폭죽. 시각만으로 정해지므로 모든 사람이 같은 순간에 같은 폭죽을 본다
+// 해가 지는 순간부터 하늘에서 터지는 폭죽. 시각만으로 정해지므로 모든 사람이 같은 순간에 같은 폭죽을 본다
 import * as THREE from 'three';
 import { U } from './sky.js';
+import { SPOT } from './land.js';
 
-const RISE = 1.25, LIFE = 4, CYCLE = 5.2, S = [203, 3], TAIL = 9; // 올라가는 시간, 한 발의 길이, 다음 발까지의 간격(초)
+const RISE = 1.25, LIFE = 4, CYCLE = 5.2, S = SPOT, TAIL = 9; // 올라가는 시간, 한 발의 길이, 다음 발까지의 간격(초)
 const COLORS = ['#ff3a1c', '#ffc21f', '#ff3f9e', '#27c4ff', '#ffe08a', '#8a5cff', '#2fe07a'].map(c => new THREE.Color(c));
 const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7 + 7.3) * 43758.5453; return v - Math.floor(v) };
 
@@ -37,7 +38,7 @@ void main(){
     const p = new THREE.Points(geo, mat.clone()); p.frustumCulled = false; p.visible = false; p.renderOrder = 8; p.n = null;
     p.onBeforeRender = r => { p.material.uniforms.uH.value = r.getRenderTarget()?.height || r.getDrawingBufferSize(size).y; p.material.uniformsNeedUpdate = true }; root.add(p); return p;
   });
-  // sec: 해가 뜬 뒤 흐른 초(뜨기 전이면 음수), few: 드문드문, bang: 터질 때 부르는 함수
+  // sec: 해가 진 뒤 흐른 초(지기 전이면 음수), few: 드문드문, bang: 터질 때 부르는 함수
   return { root, shells, step(sec, few, bang) {
     shells.forEach((p, j) => {
       const at = sec - j * CYCLE / shells.length, n = Math.floor(at / CYCLE), age = at - n * CYCLE - hash(j, n) * .5, u = p.material.uniforms;

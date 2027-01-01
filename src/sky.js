@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-// 분(일출 기준): 하늘 위, 중간, 수평선, 바다 가까이, 바다 깊이, 별
+// 분(해가 지평선에 걸친 때가 0, 높을수록 큼): 하늘 위, 중간, 수평선, 바다 가까이, 바다 깊이, 별
 const KEYS = [
   [-90, '060a1c', '0b1230', '16223f', '0c1630', '050918', 1],
   [-45, '0d173c', '202b58', '5a4468', '1c2646', '080e24', .8],
@@ -32,7 +32,7 @@ export function sunAt(ms) {
 }
 export function setTime(ms, t) {
   U.uT.value = t;
-  const { alt, az } = sunAt(ms), m = (alt + .27) / .173; // 하늘빛은 해의 높이로 정한다. m은 해돋이 때의 1분에 해당한다
+  const { alt, az } = sunAt(ms), m = (alt + .27) / .173; // 하늘빛은 해의 높이로 정한다. m은 해가 0.173도 움직이는 시간(약 1분)이다
   const k = clamp(m, KEYS[0][0], KEYS.at(-1)[0]);
   let i = 0;
   while (i < KEYS.length - 2 && KEYS[i + 1][0] < k) i++;
@@ -42,8 +42,8 @@ export function setTime(ms, t) {
   U.uDawn.value = clamp((m + 42) / 42, 0, 1);
   U.uNight.value = 1 - clamp((m + 28) / 34, 0, 1);
   U.uDay.value = THREE.MathUtils.smoothstep(alt, 4, 17);
-  // 방위와 높이는 실제 값이다. 해를 2배쯤 크게 그리므로, 수평선에 닿는 순간이 맞도록 그만큼만 낮춘다
-  const h = (alt - .33 * (1 - THREE.MathUtils.smoothstep(alt, 0, 5))) * rad, z = az * rad;
+  // 방위와 높이는 실제 값이다. 해를 4배쯤 크게 그리므로, 달력의 일몰 순간에 낮은 언덕 너머로 다 사라지도록 아주 조금만 옮긴다
+  const h = (alt - .67 * (1 - THREE.MathUtils.smoothstep(alt, 0, 5))) * rad, z = az * rad;
   U.uSun.value.set(Math.sin(z) * Math.cos(h), Math.sin(h), -Math.cos(z) * Math.cos(h));
   U.uSunUp.value = clamp((m + .5) / 9, 0, 1);
 }
@@ -81,8 +81,8 @@ void main(){
   c+=vec3(.9,.95,1.)*step(.86,r)*smoothstep(.13*r,0.,length(o))*tw*uStar*smoothstep(0.,.25,d.y)*1.3;}
  // 해
  float a=acos(clamp(dot(d,uSun),-1.,1.));
- vec3 sc=mix(vec3(1.25,.2,.05),vec3(1.9,1.35,.7),uSunUp);sc=mix(sc,vec3(2.2,2.1,1.9),uDay);
- float disc=smoothstep(.0109,.0101,a);
+ vec3 sc=mix(vec3(1.5,.16,.03),vec3(1.9,1.35,.7),smoothstep(0.,.12,uSun.y));sc=mix(sc,vec3(2.2,2.1,1.9),uDay);
+ float disc=smoothstep(.0205,.0193,a);
  // 두 겹의 구름이 서로 다른 속도로 흐른다
  if(d.y>.004){
   vec2 p=d.xz/(d.y+.09);
@@ -93,7 +93,7 @@ void main(){
   float lit=clamp((n-n3)*2.6+.45,0.,1.);
   vec3 dk=mix(uTop*.75,uMid*.62,.55),br=mix(uHor*1.05,mix(vec3(1.,.55,.36),vec3(1.),uDay),.35)*(.45+.75*pow(to,3.));
   vec3 cc=mix(dk,br+dk*.3,lit*uDawn);
-  c=mix(c,cc,cv*.8);disc*=1.-cv*.55;}
+  c=mix(c,cc,cv*.8);disc*=1.-cv*.3;}
  c=mix(c,sc,disc*step(0.,d.y));
  gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>

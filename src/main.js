@@ -4,15 +4,15 @@ import { makeWeather, wxText } from './weather.js';
 import { makeFire } from './fire.js';
 import { U, setTime, sunAt, makeSky, NOISE } from './sky.js';
 import { makeSea } from './sea.js';
-import { loadLand, buildWorld, canvasTex, FACE } from './land.js';
+import { loadLand, buildWorld, canvasTex, FACE, SPOT, CAFE } from './land.js';
 import { makeCafe, makeHome, makeBar, moveSway } from './rooms.js';
 const $ = id => document.getElementById(id), clamp = THREE.MathUtils.clamp, V3 = THREE.Vector3, stage = $('stage'), cv = $('sky');
-const RISE = Date.UTC(2026, 11, 31, 22, 39); // 2027-01-01 07:39 한국 시각
+const SET = Date.UTC(2027, 0, 1, 8, 16), SETMIN = 1036; // 2027-01-01 17:16 한국 시각(정동진의 달력상 일몰), 자정부터의 분
 const API = location.hostname.endsWith('.github.io') ? 'https://wishes-production-71634f78.up.railway.app' : '';
 const touch = matchMedia('(pointer: coarse)').matches, low = touch || (navigator.hardwareConcurrency || 8) < 5, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const NAMES = { beach: '정동진 앞바다', cafe: '바다 앞 카페 통창', home: '우리 집 거실 TV', bar: '동네 술집 TV' };
+const NAMES = { beach: '정동진 모래시계 해변', cafe: '해변 카페 통창', home: '우리 집 거실 TV', bar: '동네 술집 TV' };
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v) } catch { return null } };
-let mode = 'live', sim = -40, offset = 0, place = NAMES[store('scene')] ? store('scene') : 'beach', ready = false;
+let mode = 'live', sim = -50, offset = 0, place = NAMES[store('scene')] ? store('scene') : 'beach', ready = false;
 const now = () => Date.now() + offset;
 
 // ---------- 소망 ----------
@@ -45,7 +45,7 @@ const world = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, .12, 9
 world.fog = new THREE.FogExp2('#000', .00034);
 const sky = makeSky(), sea = makeSea(low ? 120 : 190, low ? 150 : 260); world.add(sky, sea);
 const fire = makeFire(low); world.add(fire.root);
-const weather = makeWeather(low, { x: 180, z: -12, a: FACE }); world.add(weather.root);
+const weather = makeWeather(low, { ...CAFE, a: FACE }); world.add(weather.root);
 const sun = new THREE.DirectionalLight('#fff', 1), hemi = new THREE.HemisphereLight('#fff', '#fff', 1); world.add(sun, sun.target, hemi);
 sun.castShadow = true; sun.shadow.mapSize.setScalar(low ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 260 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .06;
 const pm = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(), envSky = makeSky(); envScene.add(envSky); let env, envM = 1e9;
@@ -134,11 +134,11 @@ let pend = null; // 자리를 기다리는 소망
 function launch(dt) {
   if ((lampWait -= dt) > 0 || reading() >= (queue.length ? (cv.clientWidth < 600 ? 2 : 3) : 1)) return; const l = lamps.find(l => !l.on); if (!l) { if (queue.length) { const o = lamps.reduce((a, b) => b.life - b.t < a.life - a.t ? b : a); o.t = Math.max(o.t, o.life - 3) } return } 
   if (!pend) { const w = next(); if (!w) { lampWait = 1; return } pend = { w, l: label(w.text) } }
-  // 보고 있는 쪽 바다 위에서, 해와 다른 글씨를 가리지 않는 자리를 고른다. 글씨의 실제 크기로 잰다
-  const yaw = clamp(wrap(pl.yaw - FACE), -.1, .9) + FACE, n = cv.clientWidth < 600, F = focal(), px = lampPx(), hw = pend.l.w * px / 2, lh = pend.l.h * px, wid = Math.max(.05, Math.min(.6, (cv.clientWidth / 2 - hw - 8) / F));
+  // 보고 있는 쪽 하늘에서, 해와 다른 글씨를 가리지 않는 자리를 고른다. 글씨의 실제 크기로 잰다
+  const yaw = place === 'cafe' ? FACE + clamp(wrap(pl.yaw), -.5, .5) : pl.yaw, n = cv.clientWidth < 600, F = focal(), px = lampPx(), hw = pend.l.w * px / 2, lh = pend.l.h * px, wid = Math.max(.05, Math.min(.6, (cv.clientWidth / 2 - hw - 8) / F));
   for (let i = 0; i < 40; i++) {
     const a = yaw + (Math.random() * 2 - 1) * wid, d = 26 + Math.random() * 16, up = Math.random() * 5.5, x = cam.position.x - Math.sin(a) * d, z = cam.position.z - Math.cos(a) * d, p = new V3(x, Math.max(0, land.ht(x, z)) + (n ? 3 : 1.6) + up, z);
-    if (land.sd(x, z) > -2 && up < 4 || sunPx.on && U.uSun.value.y < .5 && Math.abs(wrap(a - sunAz())) < clearAng(pend.l.w) * 1.05) continue;
+    if (sunPx.on && U.uSun.value.y < .5 && Math.abs(wrap(a - sunAz())) < clearAng(pend.l.w) * 1.05) continue;
     const e = (p.y - cam.position.y) / d * F;
     if (lamps.some(o => { if (!o.on || !o.txt) return false; const ox = o.p.x - cam.position.x, oz = o.p.z - cam.position.z, od = Math.hypot(ox, oz), oe = (o.p.y - cam.position.y) / od * F, dx = Math.abs(wrap(Math.atan2(-ox, -oz) - a)) * F, up = e > oe; return dx < hw + o.l.w * px / 2 + 24 && Math.abs(e - oe) < (up ? lh : o.l.h * px) + 2.2 * F / (up ? od : d) + 34 })) continue;
     l.start(pend, p); pend = null; lampWait = queue.length ? .7 : 5 + Math.random() * 3; return;
@@ -151,7 +151,7 @@ const rt = new THREE.WebGLRenderTarget(low ? 640 : 1120, low ? 360 : 630, { type
 const tc = document.createElement('canvas'); tc.width = 1280; tc.height = 720; const tx = tc.getContext('2d'), tTex = new THREE.CanvasTexture(tc); tTex.minFilter = THREE.LinearFilter; tTex.generateMipmaps = false; let crawl = [], shot = 0, shotT = 0;
 const az = d => THREE.MathUtils.degToRad(d);
 const SHOTS = [ // [시작 위치, 끝 위치, 방위 시작·끝, 위아래, 화각]
-  [[118, 3.6, -122], [123, 3.3, -117], 118, 121, .035, 34], [[60, 24, -190], [130, 17, -150], 124, 127, -.03, 42], [[210, 1.9, -20], [214, 2.3, -17], 121, 124, .05, 30], [[330, 34, 40], [420, 30, -30], 128, 118, -.05, 44], [[96, 2.3, -141], [101, 2.6, -139], 128, 120, .05, 40]
+  [[331, 7, 180], [327, 7, 178], 236, 240, .05, 30], [[430, 30, 236], [392, 24, 212], 236, 240, -.02, 42], [[337, 7, 176], [333, 7, 180], 237, 241, .05, 30], [[470, 44, 150], [520, 38, 200], 244, 236, -.05, 44], [[362, 6.5, 200], [358, 6.8, 203], 242, 237, .05, 40]
 ];
 function broadcast(t, dt, m) {
   shotT += dt; if (shotT > 21) { shotT = 0; shot = (shot + 1 + (Math.random() * (SHOTS.length - 1) | 0)) % SHOTS.length }
@@ -164,11 +164,11 @@ function broadcast(t, dt, m) {
   tx.fillStyle = '#ffeacb'; for (const q of crawl) { q.x -= dt * (still ? 70 : 150); tx.fillText(q.s, q.x, 681) } crawl = crawl.filter(q => q.x + q.w > 0 || (showing.delete(q.id), false)); tTex.needsUpdate = true;
   const f = cam.position.clone(); follow(tvCam.position); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(world, tvCam); renderer.setRenderTarget(null); cam.position.copy(f);
 }
-const clock = m => kst(RISE + m * 60000);
+const clock = m => kst(SET + m * 60000);
 
 // ---------- 걷기 ----------
 let land, W, rooms = {}, bob = 0, stepAt = 0, walk = 0, base = 0; const pl = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0 }, keys = new Set(), joy = { x: 0, y: 0 };
-const CAFE = { x: 180, z: -12 }, START = { beach: [203, 3, FACE + .03, .03], cafe: [.35, -.75, 0, -.01], home: [0, .5, 0, -.05], bar: [-1.1, 2.1, -.2, .1] };
+const START = { beach: [...SPOT, FACE + .03, .03], cafe: [.35, -.75, 0, -.01], home: [0, .5, 0, -.05], bar: [-1.1, 2.1, -.2, .1] };
 function go(k) { facing = false; fly = null; edgeT = 0; place = k; store('scene', k); const s = START[k]; Object.assign(pl, { x: s[0], z: s[1], yaw: s[2] - (innerWidth < innerHeight ? .13 : 0), pitch: s[3], vx: 0, vz: 0, y: null }); lamps.forEach(l => l.on && l.end()); crawl.forEach(c => showing.delete(c.id)); crawl = []; lampWait = .6; act.v = act.to = 0; act.t = 7; document.body.classList.toggle('compact', k === 'home' || k === 'bar'); envM = 1e9; tone() }
 const inside = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [a, b] = P[i], [u, v] = P[j]; if ((b > z) !== (v > z) && x < (u - a) * (z - b) / (v - b) + a) c = !c } return c };
 // 걸을 수 있는 마을 범위: 정동진역에서 해변, 모래시계를 지나 썬크루즈까지 이은 길에서 REACH 미터 안
@@ -207,7 +207,7 @@ function move(t, dt) {
   cam.rotation.set(pl.pitch + m * (Math.sin(t * .43) * .0022 + Math.sin(t * .91) * .001) + tilt, pl.yaw + (place === 'cafe' ? FACE : 0) + m * Math.sin(t * .31) * .0026, m * Math.sin(t * .27) * .0016 + Math.cos(bob * .5) * .0022 * walk, 'YXZ');
 }
 let tilt = 0;
-// 해 뜨는 쪽(방에서는 TV)을 가리키는 화살표. 이미 그쪽을 보고 있으면 흐려진다
+// 해 지는 쪽(방에서는 TV)을 가리키는 화살표. 이미 그쪽을 보고 있으면 흐려진다
 const way = $('way'), wayArrow = way.querySelector('svg'), wayText = way.querySelector('span'); let wayA = 0;
 const wayTo = () => place === 'beach' ? FACE : place === 'cafe' ? 0 : Math.atan2(pl.x, pl.z + rooms[place].D / 2);
 let facing = false; // 버튼을 누르면 그쪽이 가운데 올 때까지 부드럽게 돌아본다. 도중에 화면을 끌면 멈춘다
@@ -219,7 +219,7 @@ function turnToSun(dt) {
 function pointWay(dt) {
   const room = place === 'home' || place === 'bar', r = wrap(wayTo() - pl.yaw), off = THREE.MathUtils.smoothstep(Math.abs(r), .3, .65);
   wayA += (.22 + .5 * off - wayA) * Math.min(1, dt * 5); way.style.opacity = wayA.toFixed(3); wayArrow.style.transform = `perspective(160px) rotateX(48deg) rotateZ(${(-r * 57.2958).toFixed(1)}deg)`;
-  const s = room ? '해돋이 TV' : '해 뜨는 쪽'; if (wayText.textContent !== s) wayText.textContent = s; wayText.style.opacity = off.toFixed(2);
+  const s = room ? '해넘이 TV' : '해 지는 쪽'; if (wayText.textContent !== s) wayText.textContent = s; wayText.style.opacity = off.toFixed(2);
 }
 const look = (dx, dy) => { if (fly) return; facing = false; const k = 2.1 / cv.clientHeight; pl.yaw += dx * k; pl.pitch = clamp(pl.pitch + dy * k, -1.2, 1.2); lag.x = clamp(lag.x - dx * k * 1.5, -.6, .6); lag.y = clamp(lag.y + dy * k * 1.5, -.5, .5) };
 addEventListener('keydown', e => { if (/INPUT/.test(e.target.tagName) && e.target.type === 'text' || document.querySelector('dialog[open]')) return; if (/^(Key[WASD]|Arrow|Shift)/.test(e.code)) { if (e.target.type === 'range' && e.code.startsWith('Arrow')) return; keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); hint(false) } });
@@ -254,11 +254,11 @@ $('sound').onclick = async () => {
 // ---------- 화면 ----------
 const two = n => String(n).padStart(2, '0'), kst = ms => { const k = Math.floor(ms / 60000 + 540) % 1440, h = Math.floor(k / 60); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${two(k % 60)}` };
 function words(m) {
-  if (mode === 'live') { const s = Math.ceil((RISE - now()) / 1000); put('count', s > 0 ? `해 뜨기까지 ${Math.floor(s / 3600)}시간 ${two(Math.floor(s / 60) % 60)}분 ${two(s % 60)}초` : '2027년 새해가 밝았습니다'); put('note', `정동진은 지금 ${kst(now())}` + (s <= 0 ? '. 새해 첫 해가 떴습니다' : innerWidth > 600 ? '. 새해 첫 해는 1월 1일 오전 7시 39분에 뜹니다' : '')) }
-  else { const k = 459 + Math.floor(m); put('count', `미리보기 오전 ${Math.floor(k / 60)}시 ${two(k % 60)}분`); put('note', m >= 0 ? '새해 첫 해가 떴습니다' : '수평선이 밝아지고 있습니다') }
+  if (mode === 'live') { const s = Math.ceil((SET - now()) / 1000); put('count', s > 0 ? `해 지기까지 ${Math.floor(s / 3600)}시간 ${two(Math.floor(s / 60) % 60)}분 ${two(s % 60)}초` : '2027년 첫 해가 졌습니다'); put('note', `정동진은 지금 ${kst(now())}` + (s <= 0 ? '. 새해 복 많이 받으세요' : innerWidth > 600 ? '. 새해 첫 해는 오후 5시 16분에 집니다' : '')) }
+  else { const k = SETMIN + Math.floor(m); put('count', `미리보기 오후 ${Math.floor(k / 60) - 12}시 ${two(k % 60)}분`); put('note', m >= 0 ? '새해 첫 해가 졌습니다' : '해가 서쪽으로 기울고 있습니다') }
 }
 const setMode = v => { mode = v; $('live').setAttribute('aria-pressed', v === 'live'); $('play').setAttribute('aria-pressed', v === 'play') };
-$('live').onclick = () => setMode('live'); $('play').onclick = () => { sim = -40; setMode('play') }; $('scrub').oninput = e => { sim = +e.target.value; setMode('scrub') };
+$('live').onclick = () => setMode('live'); $('play').onclick = () => { sim = -50; setMode('play') }; $('scrub').oninput = e => { sim = +e.target.value; setMode('scrub') };
 let ratio = Math.min(devicePixelRatio || 1, low ? 1.4 : 1.8), slow = 0;
 let footH = 66; // 메뉴를 펴도 풍경이 밀리지 않게, 접힌 높이를 기준으로 삼는다
 function size() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); cam.aspect = handCam.aspect = w / h; cam.fov = w < h ? 74 : 60; cam.updateProjectionMatrix(); handCam.fov = w < h ? 60 : 48; handCam.updateProjectionMatrix(); const foot = document.querySelector('footer'); if (!foot.classList.contains('open')) { if (foot.offsetHeight) footH = foot.offsetHeight; stage.style.setProperty('--foot', footH + 'px') } const f = (foot.offsetHeight ? footH : 0) / h; base = f * (w < h ? .16 : .2); tilt = -f * (w < h ? .2 : .1) }
@@ -279,7 +279,7 @@ $('bg').onclick = () => { $('choices').replaceChildren(...Object.entries(NAMES).
 const clean = v => { document.body.classList.toggle('clean', v); $(v ? 'back' : 'full').focus() };
 $('full').onclick = () => { clean(true); stage.requestFullscreen?.().catch(() => {}) }; $('back').onclick = () => { clean(false); if (document.fullscreenElement) document.exitFullscreen() }; document.onfullscreenchange = () => { if (!document.fullscreenElement && document.body.classList.contains('clean')) clean(false) };
 
-// 해가 뜨면 새해 인사가 하늘에 뜨고 폭죽이 터진다. 10분 동안은 이어서, 한 시간까지는 드문드문 터진다
+// 해가 지면 새해 인사가 하늘에 뜨고 폭죽이 터진다. 10분 동안은 이어서, 한 시간까지는 드문드문 터진다
 const hny = $('hny'), hnyBox = { on: false, x: 0, y: 0, w: 0, h: 0 }; let party = 0;
 function greet(m, dt) {
   const up = m >= 0; party = up ? party + dt : 0; const live = mode === 'live', sec = !up || live && m > 60 ? -1 : live ? m * 60 : party; fire.step(sec, still || live && m > 10, boom);
@@ -291,23 +291,24 @@ function follow(p) { const s = U.uSun.value, y = Math.max(s.y, .05); sun.target.
 let last = 0, T = 0, tvN = 0, roomEnv;
 function frame(ms) {
   const dt = Math.min(.08, (ms - last) / 1000 || .016); last = ms; T += dt;
-  if (mode === 'play') { sim += dt * 70 / 60; if (sim >= 30) { sim = 30; setMode('scrub') } }
-  const m = mode === 'live' ? (now() - RISE) / 60000 : sim; $('scrub').value = clamp(m, -40, 30); words(m); setTime(RISE + m * 60000, T); light(m);
+  if (mode === 'play') { sim += dt * 80 / 60; if (sim >= 30) { sim = 30; setMode('scrub') } }
+  const m = mode === 'live' ? (now() - SET) / 60000 : sim; $('scrub').value = clamp(m, -50, 30); words(m); setTime(SET + m * 60000, T); light(m);
   hitTrain(); flying(dt); turnToSun(dt); move(T, dt); edgeT -= dt; if (edge.hidden === edgeT > 0) edge.hidden = edgeT <= 0; pointWay(dt); for (const f of W.tick) f(T, dt); moveSway(T); weather.step(dt); findSun(); greet(m, dt); lamps.forEach(l => l.step(T, dt)); const inn = place === 'home' || place === 'bar';
   if (!inn) launch(dt); W.cafe.L.forEach((l, i) => l.intensity = (place === 'cafe' ? 1.5 : 1.1) + U.uNight.value * 3.2);
-  let sc = world; if (inn) { const r = rooms[place]; sc = r.s; r.tv.glow(T); r.clock?.(459 + m); r.neon?.(T); if (!low || tvN++ % 2 === 0) broadcast(T, low ? dt * 2 : dt, m) } else follow(cam.position);
+  let sc = world; if (inn) { const r = rooms[place]; sc = r.s; r.tv.glow(T); r.clock?.(SETMIN + m); r.neon?.(T); if (!low || tvN++ % 2 === 0) broadcast(T, low ? dt * 2 : dt, m) } else follow(cam.position);
   renderer.clear(); renderer.render(sc, cam); moveHand(T, dt, walk); renderer.clearDepth(); renderer.render(handScene, handCam);
   if (T > 4) { slow += ((dt > .03 ? 1 : -.6) - slow) * .015; if (slow > .55 && ratio > .75) { ratio = Math.max(.75, ratio * .82); slow = -.4; size() } } // 느린 기기에서는 해상도를 낮춘다
   requestAnimationFrame(frame);
 }
 async function boot() {
   const names = ['cup', 'mug', 'remote', 'beer', 'ship', 'pine', 'man', 'sit', 'couple', 'family', 'elders'], ld = new GLTFLoader(); let done = 0; const tickL = () => put('load', `정동진을 불러오는 중 ${Math.round(++done / (names.length + 1) * 100)}%`);
-  document.fonts?.load('44px "Gowun Dodum"', '새해'); document.fonts?.load('700 50px "Gowun Batang"', '해돋이');
+  document.fonts?.load('44px "Gowun Dodum"', '새해'); document.fonts?.load('700 50px "Gowun Batang"', '해넘이');
   const [ln, ...g] = await Promise.all([loadLand('w/').then(l => (tickL(), l)), ...names.map(n => ld.loadAsync(`w/${n}.glb`).then(r => (tickL(), r.scene)))]); const glb = Object.fromEntries(names.map((n, i) => [n, g[i]])); land = ln; await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1500))]);
-  setTime(now(), 0); W = buildWorld(land, glb, low); world.add(W.root); W.near = W.solids; W.guests.set(online - 1); const c = W.cafe = makeCafe(); W.cafeY = Math.max(...[-5, 0, 5].flatMap(a => [-3.5, 0, 3.5].map(b => land.ht(CAFE.x + a * Math.cos(FACE) + b * Math.sin(FACE), CAFE.z - a * Math.sin(FACE) + b * Math.cos(FACE))))) + .08; c.g.position.set(CAFE.x, W.cafeY, CAFE.z); c.g.rotation.y = FACE; world.add(c.g); rooms.cafe = { W: c.W, D: c.D, blocks: [[-4.7, 4.7, -3.4, -2.5], [-2.3, 2.3, 1.8, 3.4], [-3.75, -2.05, -.9, .15], [1.85, 3.55, -.4, .6]] };
+  setTime(now(), 0); W = buildWorld(land, glb, low); world.add(W.root); W.near = W.solids; W.guests.set(online - 1); const c = W.cafe = makeCafe(); W.cafeY = Math.max(...[-5, 0, 5].flatMap(a => [-3.5, 0, 3.5].map(b => land.ht(CAFE.x + a * Math.cos(FACE) + b * Math.sin(FACE), CAFE.z - a * Math.sin(FACE) + b * Math.cos(FACE))))) + 4.3; // 2층 카페
+  c.g.position.set(CAFE.x, W.cafeY, CAFE.z); c.g.rotation.y = FACE; world.add(c.g); rooms.cafe = { W: c.W, D: c.D, blocks: [[-4.7, 4.7, -3.4, -2.5], [-2.3, 2.3, 1.8, 3.4], [-3.75, -2.05, -.9, .15], [1.85, 3.55, -.4, .6]] };
   rooms.home = makeHome(rt, tTex); rooms.bar = makeBar(rt, tTex, glb.sit); W.bake(renderer);
   { const s = new THREE.Scene(); s.background = new THREE.Color('#2a211c'); const a = (c, x, y, z, w, h) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, side: 2 })); p.position.set(x, y, z); p.lookAt(0, 0, 0); s.add(p) }; a(new THREE.Color(4, 2.6, 1.5), 2, 3, 1, 1.6, 1.6); a(new THREE.Color(1.4, 1, .9), 0, 1, -4, 3, 1.6); a(new THREE.Color(.6, .5, .5), -4, 0, 2, 3, 3); roomEnv = pm.fromScene(s, .04); for (const k of ['home', 'bar']) { rooms[k].s.environment = roomEnv.texture; rooms[k].s.environmentIntensity = .35 } }
   for (const [k, c] of Object.entries(HAND)) { const g = new THREE.Group(), o = glb[c.k]; o.scale.setScalar(c.s); g.add(o); o.traverse(q => { if (q.isMesh) { q.material.metalness = Math.min(q.material.metalness, 1); q.material.envMapIntensity = .8; q.frustumCulled = false } }); if (c.steam) { const p = new THREE.Mesh(new THREE.PlaneGeometry(.13, .2), steamMat); p.position.set(...c.steam); p.position.y += .08; g.add(p) } handScene.add(g); hands[k] = { g, c } }
-  size(); go(place); ready = true; $('load').hidden = true; if (new URLSearchParams(location.search).has('debug')) window.dbg = { weather, fire, sunPx, hnyBox, free, roam, sunAt, RISE, lamps, U, pl, cam, go, set: v => { sim = v; setMode('scrub') }, renderer, W, land, HAND, act, world, hands, shot: i => { shot = i; shotT = 5 } }; requestAnimationFrame(frame); hint(true); setTimeout(() => hint(false), 9000);
+  size(); go(place); ready = true; $('load').hidden = true; if (new URLSearchParams(location.search).has('debug')) window.dbg = { weather, fire, sunPx, hnyBox, free, roam, sunAt, SET, lamps, U, pl, cam, go, set: v => { sim = v; setMode('scrub') }, renderer, W, land, HAND, act, world, hands, shot: i => { shot = i; shotT = 5 } }; requestAnimationFrame(frame); hint(true); setTimeout(() => hint(false), 9000);
 }
 connect(); boot().catch(e => { console.error(e); put('load', '3D 화면을 불러오지 못했습니다. 새로고침해 주세요.') });

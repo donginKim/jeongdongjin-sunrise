@@ -1,15 +1,15 @@
 {
 const $ = id => document.getElementById(id);
-const RISE = Date.UTC(2026, 11, 31, 22, 39); // 2027-01-01 07:39 KST
+const SET = Date.UTC(2027, 0, 1, 8, 16); // 2027-01-01 17:16 KST. 그리는 함수의 m은 해가 지기까지 남은 분이다
 const cv = $('sky');
 let g = cv.getContext('2d');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-let W = 0, H = 0, footH = 0, headH = 0, thumb = false, mode = 'live', sim = -40, last = 0, offset = 0;
+let W = 0, H = 0, footH = 0, headH = 0, thumb = false, mode = 'live', sim = -50, last = 0, offset = 0;
 let wishes = [], queue = [], turn = 0, flying = [];
 const now = () => Date.now() + offset; // 서버 시계에 맞춘 현재 시각
 
-// 분(일출 기준), 하늘 위, 중간, 수평선, 바다 위, 바다 아래, 별 밝기
+// 해가 지기까지 남은 분, 하늘 위, 중간, 수평선, 바다 위, 바다 아래, 별 밝기
 const KEYS = [
   [-90, '070b1f', '0d1533', '182447', '0e1734', '060a1a', 1],
   [-45, '0f1a42', '24305f', '5a4468', '232a50', '0a1028', .8],
@@ -46,30 +46,17 @@ function glow(x, y, r, color, a) {
   g.fillStyle = q;
   g.fillRect(x - r, y - r, r * 2, r * 2);
 }
-function cliff(hz, m) {
-  const u = Math.min(W * .4, H * .62), lit = clamp((m + 30) / 50, 0, 1);
-  const dark = `rgb(${18 + 34 * lit},${16 + 24 * lit},${32 + 14 * lit})`;
-  g.fillStyle = dark;
-  g.beginPath();
-  g.moveTo(0, hz - u * .36);
-  g.bezierCurveTo(u * .3, hz - u * .4, u * .62, hz - u * .37, u * .78, hz - u * .3);
-  g.bezierCurveTo(u * .88, hz - u * .2, u * .84, hz - u * .1, u, hz + 3);
-  g.lineTo(0, hz + 3);
-  g.fill();
-  // 절벽 위 배 모양 호텔
-  const x = u * .16, y = hz - u * .37, w = u * .56;
-  g.fillStyle = `rgb(${44 + 150 * lit},${42 + 106 * lit},${66 + 76 * lit})`;
-  g.beginPath();
-  g.moveTo(x, y - u * .1); g.lineTo(x + w * 1.08, y - u * .125);
-  g.quadraticCurveTo(x + w, y - u * .02, x + w * .88, y + u * .02);
-  g.lineTo(x + w * .06, y + u * .02); g.fill();
-  [[.1, .74, .145], [.17, .56, .19], [.26, .34, .235]].forEach(([a, b, h]) =>
-    g.fillRect(x + w * a, y - u * h, w * b, u * .05));
-  g.fillRect(x + w * .4, y - u * .29, w * .08, u * .06);
-  g.fillStyle = `rgba(255,214,140,${1 - lit * .75})`;
-  [[.13, 15, .13], [.2, 11, .175], [.29, 6, .22]].forEach(([a, n, h]) => {
-    for (let i = 0; i < n; i++) g.fillRect(x + w * (a + i * .046), y - u * h, w * .02, u * .014);
+function cliff(hz, m) { // 서쪽 언덕과 모래시계
+  const lit = clamp((m + 30) / 60, 0, 1), u = Math.min(H * .5, W * .55);
+  [[.17, 1, 30, 24, 48], [.1, 7, 20, 17, 34]].forEach(([k, s, r, v, b]) => {
+    g.fillStyle = `rgb(${r + 50 * lit | 0},${v + 36 * lit | 0},${b + 26 * lit | 0})`; g.beginPath(); g.moveTo(0, hz + 2);
+    for (let i = 0; i <= 60; i++) { const x = i / 60, gap = clamp(Math.abs(x - .58) * 5 - .25, .04, 1); g.lineTo(x * W, hz - u * k * gap * (.7 + .3 * Math.sin(x * 9 + s) + .12 * Math.sin(x * 31 + s))) } // 해가 지는 쪽은 낮게 트여 있다
+    g.lineTo(W, hz + 2); g.fill();
   });
+  const r = u * .13, x = W * .3, y = hz - r * .8;
+  g.fillStyle = 'rgba(217,163,90,.55)'; g.beginPath(); g.arc(x, y, r * .88, .35, Math.PI - .35); g.fill();
+  g.strokeStyle = '#1b1a26'; g.lineWidth = r * .12; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+  g.fillStyle = '#1b1a26'; g.fillRect(x - r * 1.3, y + r, r * 2.6, r * .16);
 }
 function pine(m) {
   const u = Math.min(H * .5, W * .55), x = W - u * .2, b = H;
@@ -168,9 +155,9 @@ function seascape(m, t, hz, rk) {
     g.beginPath(); g.arc(x * W, y * hz * .85, .6 + z, 0, 7); g.fill();
   });
   g.globalAlpha = 1;
-  // 해: 윗부분이 수평선에 닿는 순간이 0분, 다 올라오기까지 약 3분
+  // 해: 다 진 순간이 0분. 오른쪽으로 기울며 내려간다
   const up = m <= 0 ? m * R * .645 : H * .42 * (1 - Math.exp(-m * R * .645 / (H * .42)));
-  const sx = W * .56 + up * .55 * Math.min(1, W / H), sy = hz + R - up;
+  const sx = W * .6 - up * .55 * Math.min(1, W / H), sy = hz + R - up;
   const dawn = clamp((m + 40) / 40, 0, 1);
   g.save();
   g.beginPath(); g.rect(0, 0, W, hz); g.clip();
@@ -189,19 +176,10 @@ function seascape(m, t, hz, rk) {
     g.beginPath(); g.ellipse(x, y, w, H * .006 + rand(i) * H * .007, 0, 0, 7); g.fill();
   }
   g.restore();
-  g.fillStyle = grad(hz, H, [[0, c[3]], [1, c[4]]]);
+  g.fillStyle = grad(hz, H, [0, 1].map(i => [i, `rgb(${[[34, 120], [28, 88], [44, 44]].map(([a, b]) => (a + b * dawn) * (1 - i * .55) | 0)})`]));
   g.fillRect(0, hz, W, H - hz);
-  // 물결과 해 그림자
-  for (let i = 0; i < 46; i++) {
-    const d = i / 46, y = hz + 2 + d * d * (H - hz), k = still ? 0 : t / 900;
-    g.fillStyle = `rgba(255,255,255,${.03 + .05 * dawn})`;
-    g.fillRect((rand(i + 5) * W + Math.sin(k + i) * 14) - W * .1, y, W * (.08 + d * .2), 1 + d * 2);
-    if (m > 0) {
-      const w = R * (.7 + d * 2.6) * (.6 + .4 * Math.sin(k * 2.2 + i * 1.9)) * clamp(m / 3, .15, 1);
-      g.fillStyle = `rgba(255,${170 + 40 * clamp(m / 15, 0, 1) | 0},110,${.85 - d * .5})`;
-      g.fillRect(sx - w + Math.sin(k + i * 2.4) * R * .3 * d, y, w * 2, 1.5 + d * 4);
-    }
-  }
+  // 모래 결
+  for (let i = 0; i < 40; i++) { const d = i / 40; g.fillStyle = `rgba(255,255,255,${.02 + .03 * dawn})`; g.fillRect(rand(i + 5) * W * 1.1 - W * .1, hz + 4 + d * d * (H - hz), W * (.06 + d * .2), 1 + d * 2) }
   cliff(hz, m);
   if (m > 1) {
     g.strokeStyle = '#2b2030'; g.lineWidth = 2;
@@ -286,9 +264,8 @@ function sea(x, y, w, h, hz, rk, m, t, tree) {
   g.restore();
 }
 function clock(m) {
-  if (m < -90) return '해 뜨기 전';
-  const k = 459 + Math.floor(Math.min(m, 260));
-  return `오전 ${Math.floor(k / 60)}:${two(k % 60)}`;
+  const k = (Math.floor(1036 - m) % 1440 + 1440) % 1440, h = Math.floor(k / 60);
+  return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${two(k % 60)}`;
 }
 function tv(top, bottom, m, t, dt) {
   const w = Math.min(W * .92, (bottom - top) * 1.72), h = w / 1.78;
@@ -313,7 +290,7 @@ function plant(x, y, s) {
 const unit = () => clamp(Math.min(W * .15, (H - footH - headH) * .17), 12, 78);
 
 const SCENES = {
-  beach: { name: '정동진 앞바다', draw(m, t, dt) {
+  beach: { name: '정동진 모래시계 해변', draw(m, t, dt) {
     const base = H - footH, s = unit(), hz = Math.min(H * .57, base - s * 1.7);
     sea(0, 0, W, H, hz, .06, m, t);
     const lit = clamp((m + 30) / 50, 0, 1), y = Math.max(hz + s * .9, base - s * .75);
@@ -327,7 +304,7 @@ const SCENES = {
     hold(x, cy, s, -1, '#c23b32', '#98292a', '#26324f', () => {});
     hold(x, cy, s, 1, '#c23b32', '#98292a', '#26324f', () => paperCup(x, cy, s));
   } },
-  cafe: { name: '바다 앞 카페 통창', draw(m, t, dt) {
+  cafe: { name: '해변 카페 통창', draw(m, t, dt) {
     const base = H - footH, s = unit(), ty = base - s * .95, lit = clamp((m + 20) / 35, 0, 1);
     const e = Math.max(8, W * .018), hz = ty * .74;
     sea(0, 0, W, ty, hz, .065, m, t);
@@ -424,19 +401,19 @@ const SCENES = {
 };
 let scene = 'beach';
 try { const v = localStorage.getItem('scene'); if (Object.hasOwn(SCENES, v)) scene = v } catch {}
-function draw(m, t, dt) { SCENES[scene].draw(m, t, dt) }
+function draw(m, t, dt) { SCENES[scene].draw(-m, t, dt) }
 const two = n => String(n).padStart(2, '0');
 function put(id, s) { if ($(id).textContent !== s) $(id).textContent = s }
 function words(m) {
   if (mode === 'live') {
-    const s = Math.ceil((RISE - now()) / 1000);
-    put('count', s > 0 ? `해 뜨기까지 ${Math.floor(s / 3600)}시간 ${two(Math.floor(s / 60) % 60)}분 ${two(s % 60)}초`
-      : '2027년 새해가 밝았습니다');
-    put('note', s > 0 ? '2027년 1월 1일 오전 7시 39분, 이 화면에서 해가 뜹니다' : '새해 복 많이 받으세요');
+    const s = Math.ceil((SET - now()) / 1000);
+    put('count', s > 0 ? `해 지기까지 ${Math.floor(s / 3600)}시간 ${two(Math.floor(s / 60) % 60)}분 ${two(s % 60)}초`
+      : '2027년 첫 해가 졌습니다');
+    put('note', s > 0 ? '새해 첫 해는 오후 5시 16분에 집니다' : '새해 복 많이 받으세요');
   } else {
-    const k = 459 + Math.floor(m);
-    put('count', `미리보기 오전 ${Math.floor(k / 60)}시 ${two(k % 60)}분`);
-    put('note', m >= 0 ? '새해 복 많이 받으세요' : '수평선이 밝아지고 있습니다');
+    const k = 1036 + Math.floor(m);
+    put('count', `미리보기 오후 ${Math.floor(k / 60) - 12}시 ${two(k % 60)}분`);
+    put('note', m >= 0 ? '새해 복 많이 받으세요' : '해가 서쪽으로 기울고 있습니다');
   }
 }
 function setMode(v) {
@@ -444,7 +421,7 @@ function setMode(v) {
   $('live').setAttribute('aria-pressed', v === 'live');
   $('play').setAttribute('aria-pressed', v === 'play');
 }
-// 해가 뜨면 새해 인사가 뜨고, 바닷가에서는 폭죽이 터진다
+// 해가 지면 새해 인사가 뜨고, 바닷가에서는 폭죽이 터진다
 let party = 0;
 const FIRE = ['255,90,60', '255,210,90', '255,122,192', '127,227,255', '165,139,255'], rnd = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7 + 7.3) * 43758.5453; return v - Math.floor(v) };
 function greet(m, dt) {
@@ -461,11 +438,11 @@ function greet(m, dt) {
 function frame(t) {
   const dt = Math.min(100, t - last); last = t;
   if (mode === 'play') {
-    sim += dt * 70 / 60000;
+    sim += dt * 80 / 60000;
     if (sim >= 30) { sim = 30; setMode('scrub') }
   }
-  const m = mode === 'live' ? (now() - RISE) / 60000 : sim;
-  $('scrub').value = clamp(m, -40, 30);
+  const m = mode === 'live' ? (now() - SET) / 60000 : sim;
+  $('scrub').value = clamp(m, -50, 30);
   draw(m, t, dt); words(m); greet(m, dt / 1000);
   requestAnimationFrame(frame);
 }
@@ -482,7 +459,7 @@ const ro = new ResizeObserver(size);
 ro.observe(cv); ro.observe(document.querySelector('header')); ro.observe(document.querySelector('footer')); size();
 
 $('live').onclick = () => setMode('live');
-$('play').onclick = () => { sim = -40; setMode('play') };
+$('play').onclick = () => { sim = -50; setMode('play') };
 $('scrub').oninput = e => { sim = +e.target.value; setMode('scrub') };
 function setScene(k) {
   scene = k; flying = [];
